@@ -1,26 +1,28 @@
-// ushko.fm — system design page. Draws the map, runs the panel (components, walkthroughs, modes)
-// and renders the full design from content.js (window.ARCH). Every text from content goes in
-// through textContent, so the content file can never inject markup.
+// ushko.fm — system design page. Draws the map and runs the panel (components, walkthroughs, modes)
+// from content.js (window.ARCH): short copy for people. The full spec lives in Markdown under docs/.
+// Every text from content goes in through textContent, so the content file can never inject markup.
 
 (() => {
   "use strict";
 
   const A = window.ARCH || {};
-  const S = A.sections || {};
-  const SC = A.scenarios || {};
+  const C = A.components || {};
   const NS = "http://www.w3.org/2000/svg";
+  const SPEC = "https://github.com/ivan-prodanov/ushko-fm-landing/blob/main/docs/architecture";
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Below this width the map and the panel stack (keep in step with architecture.css).
   const STACK = matchMedia("(max-width: 1150px)");
   const smooth = reduced ? "auto" : "smooth";
 
   // ---- the map's geometry --------------------------------------------------------------------------
+  // The top row holds the five sources; `small` boxes use a smaller label so five fit across.
 
   const NODES = [
-    { id: "market", label: "Market data", sub: "prices, volume", kind: "external", x: 40, y: 40, w: 165, h: 64 },
-    { id: "filings", label: "Filings, news", sub: "what was said", kind: "external", x: 225, y: 40, w: 165, h: 64 },
-    { id: "fundamentals", label: "Fundamentals", sub: "what was reported", kind: "external", x: 410, y: 40, w: 165, h: 64 },
-    { id: "macro", label: "Macro events", sub: "releases, calendar", kind: "external", x: 595, y: 40, w: 165, h: 64 },
+    { id: "market", label: "Market data", sub: "prices, volume", kind: "external", x: 20, y: 40, w: 144, h: 64, small: true },
+    { id: "filings", label: "Filings, news", sub: "what was said", kind: "external", x: 174, y: 40, w: 144, h: 64, small: true },
+    { id: "events", label: "World events", sub: "what happened", kind: "external", x: 328, y: 40, w: 144, h: 64, small: true },
+    { id: "fundamentals", label: "Fundamentals", sub: "what was reported", kind: "external", x: 482, y: 40, w: 144, h: 64, small: true },
+    { id: "macro", label: "Macro events", sub: "releases, calendar", kind: "external", x: 636, y: 40, w: 144, h: 64, small: true },
     { id: "store", label: "Point-in-time data store", sub: "every fact stamped with when it was known", kind: "code", x: 40, y: 160, w: 720, h: 72 },
     { id: "ushko", label: "Ushko", sub: "the trigger engine", kind: "ushko", x: 40, y: 300, w: 300, h: 80 },
     { id: "agents", label: "LLM agents", sub: "read, reason, propose", kind: "llm", x: 460, y: 300, w: 300, h: 80 },
@@ -29,11 +31,13 @@
     { id: "broker", label: "Broker", sub: "holds the exits", kind: "external", x: 460, y: 630, w: 300, h: 64 },
   ];
 
+  // desc is the technical one-liner used by the Markdown spec; the page shows ARCH.edges[id] instead.
   const EDGES = [
-    { id: "market-store", from: "market", to: "store", d: "M122.5 104 V156", desc: "raw data, ingested and stamped" },
-    { id: "filings-store", from: "filings", to: "store", d: "M307.5 104 V156", desc: "filings and news, ingested and stamped" },
-    { id: "fundamentals-store", from: "fundamentals", to: "store", d: "M492.5 104 V156", desc: "reported figures, ingested and stamped" },
-    { id: "macro-store", from: "macro", to: "store", d: "M677.5 104 V156", desc: "releases and calendar, ingested and stamped" },
+    { id: "market-store", from: "market", to: "store", d: "M92 104 V156", desc: "raw data, ingested and stamped" },
+    { id: "filings-store", from: "filings", to: "store", d: "M246 104 V156", desc: "filings and news, ingested and stamped" },
+    { id: "events-store", from: "events", to: "store", d: "M400 104 V156", desc: "world-event reports, ingested and stamped" },
+    { id: "fundamentals-store", from: "fundamentals", to: "store", d: "M554 104 V156", desc: "reported figures, ingested and stamped" },
+    { id: "macro-store", from: "macro", to: "store", d: "M708 104 V156", desc: "releases and calendar, ingested and stamped" },
     { id: "store-ushko", from: "store", to: "ushko", d: "M190 236 V296", both: true, label: "new data", lx: 200, ly: 268, desc: "every new observation as it lands, plus as-of reads for context packs: Ushko asks, data comes back" },
     { id: "agents-store", from: "agents", to: "store", d: "M610 298 V236", both: true, label: "query", lx: 620, ly: 268, desc: "queries, answered as of now: the agent asks, data comes back" },
     { id: "ushko-agents", from: "ushko", to: "agents", d: "M340 326 H456", label: "wake", lx: 400, ly: 316, anchor: "middle", desc: "a wake with its context pack" },
@@ -49,19 +53,19 @@
     { id: "risk-journal", from: "risk", to: "journal", d: "M460 510 H344", label: "log", lx: 400, ly: 500, anchor: "middle", desc: "decisions, orders, fills and kill-switch events; the journal acks each write before risk sends an order that adds risk" },
   ];
 
-  const ORDER = ["market", "filings", "fundamentals", "macro", "store", "ushko", "agents", "risk", "broker", "journal"];
   const KIND_LABEL = { external: "Outside system", code: "Deterministic code", llm: "LLM agents", ushko: "Ushko · deterministic code" };
   const KIND_SPOKEN = { external: "outside system", code: "deterministic code", llm: "LLM agents", ushko: "deterministic code" };
   const MODE_TAGS = {
-    replay: { market: "recorded", filings: "recorded", fundamentals: "recorded", macro: "recorded", store: "replaying", broker: "simulated" },
+    replay: { market: "recorded", filings: "recorded", events: "recorded", fundamentals: "recorded", macro: "recorded", store: "replaying", broker: "simulated" },
     paper: { broker: "paper account" },
     live: { broker: "live account" },
   };
+  const GROUPS = { trade: "A trade, start to finish", event: "World events", drill: "Failure drills" };
 
   const byId = Object.fromEntries(NODES.map((n) => [n.id, n]));
-  const EDGE_IDS = new Set(EDGES.map((e) => e.id));
   const nameOf = (id) => (byId[id] ? byId[id].label : id);
   const kindOf = (id) => (byId[id] ? byId[id].kind : "code");
+  const caption = (e) => (A.edges && A.edges[e.id]) || e.desc;
 
   // ---- small helpers -------------------------------------------------------------------------------
 
@@ -83,18 +87,9 @@
     for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid);
     return e;
   };
-  // Text with `backticks` becomes text with <code>; nothing else is interpreted.
-  const rich = (text) => {
-    const frag = document.createDocumentFragment();
-    String(text == null ? "" : text).split("`").forEach((part, i) => {
-      if (!part) return;
-      frag.append(i % 2 ? h("code", { text: part }) : document.createTextNode(part));
-    });
-    return frag;
-  };
-  const plain = (text) => String(text == null ? "" : text).replace(/`/g, "");
   const arr = (x) => (Array.isArray(x) ? x : []);
   const srOnly = (text) => h("span", { class: "sr-only", text });
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   // One live region for the whole page, never re-rendered, so screen readers hear every change.
   const status = h("p", { class: "sr-only", role: "status" });
@@ -123,7 +118,7 @@
     const p = svgEl("path", { d: e.d, "marker-end": "url(#ah)" }, g);
     if (e.both) p.setAttribute("marker-start", "url(#ah)");
     const t = svgEl("title", {}, g);
-    t.textContent = `${nameOf(e.from)} ${e.both ? "and" : "to"} ${nameOf(e.to)}: ${e.desc}`;
+    t.textContent = `${nameOf(e.from)} ${e.both ? "and" : "to"} ${nameOf(e.to)}: ${caption(e)}`;
     if (e.label) {
       const tx = svgEl("text", { x: e.lx, y: e.ly, "text-anchor": e.anchor || "start", "dominant-baseline": "central" }, g);
       tx.textContent = e.label;
@@ -134,7 +129,7 @@
   const nodeEls = {};
   const nodeLayer = svgEl("g", { class: "nodes" }, svg);
   for (const n of NODES) {
-    const g = svgEl("g", { class: `node k-${n.kind}`, "data-id": n.id, tabindex: "0", role: "button", "aria-controls": "p-component", "aria-current": "false", "aria-label": `${n.label}, ${n.sub} (${KIND_SPOKEN[n.kind]})` }, nodeLayer);
+    const g = svgEl("g", { class: `node k-${n.kind}${n.small ? " small" : ""}`, "data-id": n.id, tabindex: "0", role: "button", "aria-controls": "p-component", "aria-current": "false", "aria-label": `${n.label}, ${n.sub} (${KIND_SPOKEN[n.kind]})` }, nodeLayer);
     // A focus ring of its own, so no selected or coloured state can hide where focus is.
     svgEl("rect", { class: "focus-ring", x: n.x - 6, y: n.y - 6, width: n.w + 12, height: n.h + 12, rx: 21 }, g);
     if (n.kind === "ushko") svgEl("rect", { class: "halo", x: n.x - 2, y: n.y - 2, width: n.w + 4, height: n.h + 4, rx: 18 }, g);
@@ -146,10 +141,10 @@
       svgEl("circle", { cx: 10, cy: 12, r: 2.6 }, ic);
       svgEl("circle", { cx: 22, cy: 12, r: 2.6 }, ic);
     }
-    const t1 = svgEl("text", { class: "t1", x: cx, y: n.sub ? cy - 9 : cy, "text-anchor": "middle", "dominant-baseline": "central" }, g);
+    const t1 = svgEl("text", { class: "t1", x: cx, y: n.sub ? cy - (n.small ? 8 : 9) : cy, "text-anchor": "middle", "dominant-baseline": "central" }, g);
     t1.textContent = n.label;
     if (n.sub) {
-      const t2 = svgEl("text", { class: "t2", x: cx, y: cy + 15, "text-anchor": "middle", "dominant-baseline": "central" }, g);
+      const t2 = svgEl("text", { class: "t2", x: cx, y: cy + (n.small ? 13 : 15), "text-anchor": "middle", "dominant-baseline": "central" }, g);
       t2.textContent = n.sub;
     }
     const mt = svgEl("g", { class: "mt", visibility: "hidden" }, g);
@@ -243,34 +238,18 @@
     b.append(KIND_LABEL[kind]);
     return b;
   }
-
-  // In the panel a chip switches the panel; in the full design it is a link to that component.
   const nodeChip = (id) => h("button", { class: `chip k-${kindOf(id)}`, type: "button", text: nameOf(id), onclick: () => selectNode(id) });
-  const nodeLink = (id) => h("a", { class: `chip k-${kindOf(id)}`, href: `#c-${id}`, text: nameOf(id) });
-
-  // An input's source or an output's target: "store", "store (market-store)", "ushko and risk (replay only)".
-  // Node ids become links; anything else stays as written.
-  function who(raw) {
-    const s = String(raw == null ? "" : raw);
-    const m = /^([a-z]+(?:\s+and\s+[a-z]+)*)\s*(\(.*\))?$/.exec(s);
-    const ids = m ? m[1].split(/\s+and\s+/) : [];
-    if (!ids.length || !ids.every((x) => byId[x])) return h("span", { class: "who" }, h("b", { text: s }));
-    let note = m[2] ? m[2].slice(1, -1).trim() : "";
-    if (EDGE_IDS.has(note)) note = "";
-    return h("span", { class: "who" }, ids.map((x, i) => [i ? " and " : null, nodeLink(x)]), note ? h("span", { class: "via" }, rich(note)) : null);
-  }
 
   function renderComponent(id, focusTitle) {
-    const s = S[id] || {};
-    const k = kindOf(id);
+    const c = C[id] || {};
     const p = panels.component;
     // The chip that was clicked is about to be replaced: move focus to the new heading instead.
     const hadFocus = p.contains(document.activeElement);
     p.replaceChildren();
-    p.append(badge(k));
-    p.append(h("h3", { class: "p-title", tabindex: "-1", text: s.title || nameOf(id) }));
-    if (s.tagline) p.append(h("p", { class: "p-tag" }, rich(s.tagline)));
-    if (s.summary) p.append(h("p", { class: "p-sum" }, rich(s.summary)));
+    p.append(badge(kindOf(id)));
+    p.append(h("h3", { class: "p-title", tabindex: "-1", text: c.title || nameOf(id) }));
+    if (c.line) p.append(h("p", { class: "p-tag", text: c.line }));
+    if (c.summary) p.append(h("p", { class: "p-sum", text: c.summary }));
     const links = EDGES.filter((e) => e.from === id || e.to === id);
     if (links.length) {
       p.append(h("h4", { class: "p-h", text: "Talks to" }));
@@ -279,18 +258,15 @@
         const other = out ? e.to : e.from;
         return h("div", { class: "link-row" },
           h("span", { class: "dir" }, h("span", { "aria-hidden": "true", text: e.both ? "⇄" : out ? "→" : "←" }), srOnly(e.both ? "Exchanges with" : out ? "Sends to" : "Receives from")),
-          nodeChip(other), h("span", { class: "what", text: e.desc }));
+          nodeChip(other), h("span", { class: "what", text: caption(e) }));
       })));
     }
-    if (S[id]) p.append(h("a", { class: "more", href: `#c-${id}`, text: "Read the full design ↓" }));
-    else p.append(h("p", { class: "hint", text: "The full design for this part is being written." }));
+    p.append(h("a", { class: "more", href: `${SPEC}/${id}.md`, target: "_blank", rel: "noopener" }, "Full spec", srOnly(" for this part (opens in a new tab)"), h("span", { "aria-hidden": "true", text: " ↗" })));
     if (hadFocus || focusTitle) p.querySelector(".p-title").focus({ preventScroll: true });
   }
 
   // walkthroughs
-  const SCN = [];
-  if (SC.lifecycle) SCN.push({ id: "lifecycle", kind: "life", title: SC.lifecycle.title, intro: SC.lifecycle.intro, steps: arr(SC.lifecycle.steps) });
-  for (const d of arr(SC.drills)) if (arr(d.steps).length) SCN.push({ id: d.id, kind: "drill", title: d.title, intro: d.intro, steps: arr(d.steps), lesson: d.lesson });
+  const SCN = arr(A.walkthroughs).filter((x) => x && arr(x.steps).length);
   let scn = 0, step = 0, timer = null, lastSaid = "";
   const TICK_MS = 4200;
 
@@ -299,7 +275,6 @@
   const W = {};
   function buildWalk() {
     const p = panels.walk;
-    if (!SCN.length) { p.append(h("p", { class: "hint", text: "Walkthroughs are being written." })); return; }
     W.name = h("p", { class: "scn-name" });
     W.count = h("span", { class: "step-count" });
     W.pips = h("span", { class: "pips", "aria-hidden": "true" });
@@ -309,9 +284,8 @@
     W.body = h("div", { class: "step-body" });
     W.list = h("div", { class: "scn-list" });
     W.items = SCN.map((x, i) => {
-      if (i === 0) W.list.append(h("p", { class: "scn-group", text: "A trade, start to finish" }));
-      if (x.kind === "drill" && (i === 0 || SCN[i - 1].kind !== "drill")) W.list.append(h("p", { class: "scn-group", text: "Failure drills" }));
-      const b = h("button", { class: `scn ${x.kind === "drill" ? "drill" : ""}`, type: "button", "data-ctl": `scn-${i}`, onclick: () => { scn = i; step = 0; stopPlay(); playStep(); } },
+      if (i === 0 || SCN[i - 1].group !== x.group) W.list.append(h("p", { class: "scn-group", text: GROUPS[x.group] || "" }));
+      const b = h("button", { class: `scn g-${x.group}`, type: "button", "data-ctl": `scn-${i}`, onclick: () => { scn = i; step = 0; stopPlay(); playStep(); } },
         h("span", { class: "dot", "aria-hidden": "true" }), x.title);
       W.list.append(b);
       return b;
@@ -326,7 +300,10 @@
     btn.disabled = off;
   };
   function renderWalk() {
-    if (!SCN.length) return;
+    if (!SCN.length) {
+      if (!panels.walk.firstChild) panels.walk.append(h("p", { class: "hint", text: "Walkthroughs did not load." }));
+      return;
+    }
     if (!W.play) buildWalk();
     const x = SCN[scn];
     const s = x.steps[step] || {};
@@ -338,10 +315,10 @@
     safeDisable(W.back, step === 0, W.play);
     safeDisable(W.next, last, W.play);
     W.body.replaceChildren(...[
-      step === 0 && x.intro ? h("p", { class: "scn-intro" }, rich(x.intro)) : null,
-      h("p", { class: "step-title" }, rich(s.title)),
-      h("p", { class: "step-text" }, rich(s.text)),
-      last && x.lesson ? h("p", { class: "lesson" }, h("b", { text: "The lesson: " }), rich(x.lesson)) : null,
+      step === 0 && x.intro ? h("p", { class: "scn-intro", text: x.intro }) : null,
+      h("p", { class: "step-title", text: s.title }),
+      h("p", { class: "step-text", text: s.text }),
+      last && x.lesson ? h("p", { class: "lesson" }, h("b", { text: "The lesson: " }), x.lesson) : null,
     ].filter(Boolean));
     W.items.forEach((b, i) => b.setAttribute("aria-pressed", String(i === scn)));
     updateDock();
@@ -357,7 +334,7 @@
     const key = `${scn}:${step}`;
     if (key !== lastSaid) {
       lastSaid = key;
-      announce(`${plain(x.title)}. Step ${step + 1} of ${x.steps.length}: ${plain(s.title)}`);
+      announce(`${x.title}. Step ${step + 1} of ${x.steps.length}: ${s.title}`);
     }
   }
   function startTimer() {
@@ -405,7 +382,7 @@
     const x = SCN[scn];
     const last = step >= x.steps.length - 1;
     dockCount.textContent = `${step + 1}/${x.steps.length}`;
-    dockTitle.textContent = plain((x.steps[step] || {}).title);
+    dockTitle.textContent = (x.steps[step] || {}).title || "";
     dockPlay.textContent = timer ? "Pause" : last ? "Replay" : "Play";
     safeDisable(dockBack, step === 0, dockPlay);
     safeDisable(dockNext, last, dockPlay);
@@ -435,9 +412,8 @@
 
   // modes
   let mode = null;
-  const MODES = arr(SC.modes).filter((m) => m && m.id);
+  const MODES = arr(A.modes).filter((m) => m && m.id);
   const ribbon = document.getElementById("mode-ribbon");
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   function setMode(id) {
     mode = id;
     const tags = (id && MODE_TAGS[id]) || {};
@@ -463,130 +439,26 @@
     const p = panels.modes;
     const had = p.contains(document.activeElement) ? document.activeElement.getAttribute("data-ctl") : null;
     p.replaceChildren();
-    if (!MODES.length) { p.append(h("p", { class: "hint", text: "Modes are being written." })); return; }
+    if (!MODES.length) { p.append(h("p", { class: "hint", text: "Modes did not load." })); return; }
     if (!mode) setMode(MODES[0].id);
     p.append(h("div", { class: "mode-btns", role: "group", "aria-label": "Mode" }, MODES.map((m) =>
       h("button", { type: "button", "data-ctl": `mode-${m.id}`, "aria-pressed": String(m.id === mode), text: cap(m.id), onclick: () => { setMode(m.id); renderModes(); announce(`${cap(m.id)} mode shown on the map.`); } }))));
     const m = MODES.find((x) => x.id === mode);
     p.append(h("h3", { class: "p-title", text: m.title || cap(m.id) }));
-    if (m.text) p.append(h("p", { class: "p-sum" }, rich(m.text)));
+    if (m.text) p.append(h("p", { class: "p-sum", text: m.text }));
     if (arr(m.swaps).length) {
       p.append(h("h4", { class: "p-h", text: "What changes" }));
-      p.append(h("div", { class: "swaps" }, m.swaps.map((sw) => h("p", { class: "swap" }, h("b", { text: `${nameOf(sw.node)}: ` }), rich(sw.becomes)))));
+      p.append(h("div", { class: "swaps" }, m.swaps.map((sw) => h("p", { class: "swap" }, h("b", { text: `${nameOf(sw.node)}: ` }), sw.becomes))));
     }
-    if (m.promoteWhen) p.append(h("div", { class: "promote" }, h("b", { text: m.id === "live" ? "Stays live while" : "Move on when" }), rich(m.promoteWhen)));
+    if (m.promoteWhen) p.append(h("div", { class: "promote" }, h("b", { text: m.id === "live" ? "Staying live" : "Moving on" }), m.promoteWhen));
     if (had) { const el = p.querySelector(`[data-ctl="${had}"]`); if (el) el.focus({ preventScroll: true }); }
-  }
-
-  // ---- the full design -----------------------------------------------------------------------------
-
-  const card = (title, cls, ...kids) => h("section", { class: `card ${cls || ""}` }, h("h4", { text: title }), ...kids);
-  // A card that starts folded: its title and a count, opened on demand.
-  const foldAt = (level, title, count, cls, ...kids) => h("details", { class: `card fold ${cls || ""}` },
-    h("summary", {}, h(level, { text: title }), h("span", { class: "count" }, String(count), srOnly(count === 1 ? " item" : " items"))),
-    h("div", { class: "fold-body" }, ...kids));
-  const fold = (...args) => foldAt("h4", ...args);
-  const ul = (items) => h("ul", {}, arr(items).map((x) => h("li", {}, rich(x))));
-  const ol = (items) => h("ol", {}, arr(items).map((x) => h("li", {}, rich(x))));
-  // Definitions keep their columns and scroll sideways; tabindex lets a keyboard scroll them too.
-  const code = (text, label) => h("pre", { tabindex: "0", role: "group", "aria-label": label }, h("code", { text }));
-  // Tables keep explicit roles, so they stay tables for screen readers when phones show rows as cards.
-  const table = (heads, rows) => h("div", { class: "tbl-wrap" }, h("table", { class: "fail", role: "table" },
-    h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, heads.map((x) => h("th", { scope: "col", role: "columnheader", text: x })))),
-    h("tbody", { role: "rowgroup" }, rows.map((cells) => h("tr", { role: "row" }, cells.map((c, i) => h("td", { role: "cell", "data-label": heads[i] }, c)))))));
-
-  function renderSections() {
-    const root = document.getElementById("sections");
-    const index = document.getElementById("comp-index");
-    for (const id of ORDER) {
-      const s = S[id];
-      if (!s) continue;
-      const k = kindOf(id);
-      index.append(h("a", { href: `#c-${id}`, class: `k-${k}` }, k === "ushko" ? h("span", { class: "mini-pod", "aria-hidden": "true" }, h("i"), h("i")) : null, nameOf(id)));
-      const openAll = h("button", { class: "to-map", type: "button", text: "Open all", "aria-expanded": "false" });
-      const head = h("header", { class: "comp-head" },
-        h("div", {}, badge(k), h("h3", { text: s.title || nameOf(id) }), s.tagline ? h("p", { class: "comp-tag" }, rich(s.tagline)) : null),
-        h("div", { class: "comp-acts" },
-          openAll,
-          h("button", { class: "to-map", type: "button", text: "Show on the map", onclick: () => {
-            document.getElementById("map").scrollIntoView({ behavior: smooth });
-            selectNode(id, { quiet: true });
-            nodeEls[id].focus({ preventScroll: true });
-          } })),
-        s.summary ? h("p", { class: "comp-sum" }, rich(s.summary)) : null,
-        id === "ushko" ? h("p", { class: "is-ushko-note" }, h("span", { class: "mini-pod", "aria-hidden": "true" }, h("i"), h("i")),
-          "Carried over from the Ushko that already wakes the agent farm when builds, reviews and tickets change.") : null);
-      const cards = h("div", { class: "cards" });
-      if (id === "ushko" && arr(s.fromUshko).length) cards.append(card("What carries over from Ushko, and what changes", "wide ushko-carry", ul(s.fromUshko)));
-      if (arr(s.responsibilities).length) cards.append(card("Responsibilities", "", ul(s.responsibilities)));
-      if (arr(s.inputs).length || arr(s.outputs).length) {
-        const io = h("div", { class: "io" });
-        if (arr(s.inputs).length) {
-          io.append(h("p", { class: "io-label", text: "In" }));
-          for (const x of s.inputs) io.append(h("div", { class: "io-row" }, who(x.from), h("span", { class: "what" }, rich(x.what))));
-        }
-        if (arr(s.outputs).length) {
-          io.append(h("p", { class: "io-label", text: "Out" }));
-          for (const x of s.outputs) io.append(h("div", { class: "io-row" }, who(x.to), h("span", { class: "what" }, rich(x.what))));
-        }
-        cards.append(card("Inputs and outputs", "io-card", io));
-      }
-      if (id !== "ushko" && arr(s.fromUshko).length) cards.append(card("Carried over from Ushko", "wide ushko-carry", ul(s.fromUshko)));
-      if (arr(s.decisions).length) cards.append(fold("Design decisions", s.decisions.length, "wide", h("dl", { class: "dec" }, s.decisions.map((d) => [h("dt", {}, rich(d.decision)), h("dd", {}, rich(d.why))]))));
-      if (arr(s.failures).length) {
-        cards.append(fold("Failure modes", s.failures.length, "wide", table(["What breaks", "How we notice", "What happens"],
-          s.failures.map((f) => [rich(f.failure), rich(f.detect), rich(f.respond)]))));
-      }
-      if (arr(s.interfaces).length) {
-        cards.append(fold("Interfaces", s.interfaces.length, "wide", ...s.interfaces.map((x) => h("details", { class: "iface" },
-          h("summary", {}, h("span", { text: x.name }), h("span", { class: "kind", text: x.kind })),
-          code(x.definition, `${x.name} definition`)))));
-      }
-      if (arr(s.buildOrder).length) cards.append(fold("Build first", s.buildOrder.length, "", ol(s.buildOrder)));
-      if (arr(s.candidates).length) cards.append(fold("Candidates to evaluate", s.candidates.length, "", h("div", { class: "cands" }, s.candidates.map((c) => h("p", { class: "cand" }, h("b", { text: c.name }), " ", h("span", {}, rich(c.note)))))));
-      if (arr(s.openQuestions).length) cards.append(fold("Open questions", s.openQuestions.length, "", ul(s.openQuestions)));
-      const article = h("article", { class: `comp k-${k}`, id: `c-${id}`, "aria-labelledby": `c-${id}-h` }, head, cards);
-      root.append(article);
-      head.querySelector("h3").id = `c-${id}-h`;
-      const folds = [...article.querySelectorAll("details.fold, details.iface")];
-      const sync = () => {
-        const all = folds.every((d) => d.open);
-        openAll.textContent = all ? "Close all" : "Open all";
-        openAll.setAttribute("aria-expanded", String(all));
-      };
-      openAll.addEventListener("click", () => { const open = !folds.every((d) => d.open); folds.forEach((d) => { d.open = open; }); sync(); });
-      folds.forEach((d) => d.addEventListener("toggle", sync));
-    }
-  }
-
-  function renderContract() {
-    const c = A.contract;
-    const root = document.getElementById("contract-body");
-    if (!c) return;
-    const grid = h("div", { class: "contract-grid" });
-    if (arr(c.glossary).length) grid.append(foldAt("h3", "Glossary", c.glossary.length, "wide", h("dl", { class: "gloss" }, c.glossary.map((g) => [h("dt", {}, rich(g.term)), h("dd", {}, rich(g.meaning))]))));
-    if (arr(c.limits).length) {
-      grid.append(foldAt("h3", "Hard limits the risk engine enforces", c.limits.length, "wide", table(["Limit", "Meaning", "Example default"],
-        c.limits.map((l) => [h("code", { text: l.name }), rich(l.meaning), rich(l.exampleDefault)]))));
-    }
-    if (arr(c.records).length) {
-      grid.append(foldAt("h3", "Records", c.records.length, "wide", ...c.records.map((r) => h("details", { class: "iface" },
-        h("summary", {}, h("span", { text: r.name }), h("span", { class: "kind", text: byId[r.owner] ? `written by ${nameOf(r.owner)}` : "shared" })),
-        h("p", { class: "rec-purpose" }, rich(r.purpose)),
-        code(r.definition, `${r.name} definition`)))));
-    }
-    root.append(grid);
   }
 
   // ---- start -----------------------------------------------------------------------------------------
 
   if (!window.ARCH) {
-    const msg = "The design content did not load. Reload the page to try again.";
-    document.getElementById("sections").append(h("p", { class: "noscript", text: msg }));
-    panels.component.append(h("p", { class: "hint", text: msg }));
+    panels.component.append(h("p", { class: "hint", text: "The page's text did not load. Reload the page to try again." }));
     return;
   }
-  renderSections();
-  renderContract();
   selectNode(selected, { quiet: true });
 })();

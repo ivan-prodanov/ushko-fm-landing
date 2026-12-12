@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ushko.fm — system design</title>
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="How the ushko.fm harness turns data into positions with no human approving a trade.">
+<meta name="description" content="How the ushko.fm harness turns data into trades with no human approving each one.">
 <meta name="theme-color" content="#5d63e6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;display=swap">
 <link rel="stylesheet" href="architecture.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%235d63e6'/><stop offset='1' stop-color='%23ff9a8a'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><rect x='8' y='10' width='16' height='13' rx='5' fill='%23fff'/><circle cx='13' cy='16' r='1.6' fill='%231c1747'/><circle cx='19' cy='16' r='1.6' fill='%231c1747'/></svg>">
 </head>
@@ -25,9 +25,9 @@
     </a>
     <span class="bar-title">System design</span>
     <nav class="bar-links" aria-label="Sections">
+      <a href="#principles">Principles</a>
       <a href="#map">Map</a>
-      <a href="#components">Components</a>
-      <a href="#contract">Contract</a>
+      <a href="#spec">Full spec</a>
     </nav>
   </div>
 </header>
@@ -39,7 +39,7 @@
       <div class="hero-card">
         <p class="eyebrow">ushko.fm · system design</p>
         <h1>Agents decide.<br>Code enforces.</h1>
-        <p class="lede">How the harness turns data into positions with no human approving a trade: what each part does, how the parts talk, and what happens when something breaks.</p>
+        <p class="lede">How the harness turns data into trades with no human approving each one: what each part does, how the parts talk, and how a strategy earns its way to real money.</p>
         <p class="key">
           <span class="ushko-chip"><span class="mini-pod" aria-hidden="true"><i></i><i></i></span>Ushko</span>
           is the coral box: the trigger engine that wakes agents, rebuilt from the Ushko that already wakes the agent farm for builds and reviews.
@@ -48,12 +48,32 @@
     </div>
   </section>
 
+  <section class="principles" id="principles" aria-labelledby="principles-h">
+    <div class="wrap">
+      <h2 class="h2" id="principles-h">Why it can trade on its own</h2>
+      <ol class="rules">
+        <li class="rule">
+          <h3>Agents never touch the broker</h3>
+          <p>Agents only propose trades. The risk engine holds the only keys to the broker, and every proposal must pass its hard limits, which no agent can change.</p>
+        </li>
+        <li class="rule rule-ushko">
+          <h3>Code, not an LLM, decides when agents wake</h3>
+          <p>An agent leaves Ushko a condition and stops. Plain code checks each new piece of data and wakes the agent when a condition comes true. Only Ushko starts an agent.</p>
+        </li>
+        <li class="rule">
+          <h3>Everything is recorded, and trust is earned</h3>
+          <p>Every input, decision and fill goes in the journal, so any day can be replayed. A strategy runs on past data first, then on live data with no real money, and only then for real.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
   <section class="explore" id="map" aria-labelledby="map-h">
     <div class="wrap">
       <div class="explore-head">
         <h2 class="h2" id="map-h">The map</h2>
-        <p class="sub">Click a box to see what it does. Walkthroughs play a trade, or a failure, across the map. Modes show what changes between replay, paper and live.</p>
-        <noscript><p class="noscript">The map and the design below are drawn with JavaScript. Turn it on to see them.</p></noscript>
+        <p class="sub">Click a box to see what it does. Walkthroughs play a trade, a world event or a failure across the map. Modes show what changes between replay, paper and live.</p>
+        <noscript><p class="noscript">The map is drawn with JavaScript. Turn it on to see it, or read the full spec linked below.</p></noscript>
       </div>
       <div class="explore-grid">
         <figure class="map-wrap">
@@ -84,20 +104,17 @@
     </div>
   </section>
 
-  <section class="components" id="components" aria-labelledby="comp-h">
-    <div class="wrap">
-      <h2 class="h2" id="comp-h">Every component, in depth</h2>
-      <p class="sub">What each part is responsible for, the decisions behind it, the records it speaks, how it fails and how that is handled, and what to build first.</p>
-      <nav class="comp-index" id="comp-index" aria-label="Components"></nav>
-      <div id="sections"></div>
-    </div>
-  </section>
-
-  <section class="contract" id="contract" aria-labelledby="contract-h">
-    <div class="wrap">
-      <h2 class="h2" id="contract-h">The shared contract</h2>
-      <p class="sub">The names, records and limits every component agrees on. When two sections disagree, this wins.</p>
-      <div id="contract-body"></div>
+  <section class="spec" id="spec" aria-labelledby="spec-h">
+    <div class="wrap spec-inner">
+      <div>
+        <h2 class="h3" id="spec-h">The full spec</h2>
+        <p>For the people building it: every part's interfaces, records, design decisions, failure modes and build order, the shared contract and its hard limits, and every walkthrough in detail.</p>
+      </div>
+      <div class="spec-links">
+        <a class="more" href="https://github.com/ivan-prodanov/ushko-fm-landing/blob/main/docs/architecture.md">Read the spec <span aria-hidden="true">↗</span></a>
+        <a class="spec-link" href="https://github.com/ivan-prodanov/ushko-fm-landing/blob/main/docs/architecture/contract.md">The contract</a>
+        <a class="spec-link" href="https://github.com/ivan-prodanov/ushko-fm-landing/blob/main/docs/architecture/walkthroughs.md">All walkthroughs</a>
+      </div>
     </div>
   </section>
 </main>
