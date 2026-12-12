@@ -55,7 +55,7 @@ window.ARCH = {
   "events": {
    "title": "World events",
    "line": "Reports of strikes, blockades and sanctions, counted until enough agree.",
-   "summary": "Brings in reports of world events, such as strikes, blockades, sanctions and supply outages, from a bought event feed. Plain code counts how many independent news organisations report the same event, and calls it confirmed only when enough of them agree. Agents can then ask to be woken when, say, a confirmed strike hits an oil route."
+   "summary": "Brings in reports of world events, such as strikes, blockades, sanctions and supply outages, from a bought event feed. Plain code counts how many independent news organisations report the same event, and calls it confirmed only when enough of them agree. Agents can then ask to be woken by any confirmed event involving a given country."
   }
  },
  "edges": {
@@ -265,12 +265,12 @@ window.ARCH = {
   {
    "id": "world-event",
    "group": "event",
-   "title": "A confirmed strike, then an oil trade",
-   "intro": "An agent believes oil will rise if one country strikes another, and wants to buy an oil fund when that happens. The numbers only show how the parts work together.",
+   "title": "A broad watch: three wake-ups, one trade",
+   "intro": "An agent believes a strike on a Gulf oil route would push oil up. It cannot know what will happen, so it asks to be woken for any confirmed attack, seizure or blockade on the route and decides each time. The numbers only show how the parts work together.",
    "steps": [
     {
-     "title": "The agent leaves a watch",
-     "text": "The agent looks up both countries' codes in the data store, then asks Ushko to wake it when a strike by one on the other is confirmed and serious. Ushko accepts it because it names who and waits for confirmation.",
+     "title": "The agent leaves a broad watch",
+     "text": "The agent looks up the code for the Strait of Hormuz in the data store, then asks Ushko to wake it for any confirmed attack, seizure or blockade there, whoever is involved. It names no single event.",
      "nodes": [
       "agents",
       "store",
@@ -285,8 +285,48 @@ window.ARCH = {
      ]
     },
     {
-     "title": "First report arrives",
-     "text": "Days later, during trading hours, one news wire reports the strike. The data store records it and starts counting, but one source is not enough, so nothing wakes.",
+     "title": "Woken by a seizure, no trade",
+     "text": "Days later a tanker seizure in the strait is confirmed. Ushko matches its codes and wakes the agent. The agent sees one ship held and oil barely moved, so it decides to do nothing and keeps watching.",
+     "nodes": [
+      "events",
+      "store",
+      "ushko",
+      "agents",
+      "journal"
+     ],
+     "edges": [
+      "events-store",
+      "store-ushko",
+      "ushko-agents",
+      "ushko-journal",
+      "agents-store",
+      "agents-ushko",
+      "agents-journal"
+     ]
+    },
+    {
+     "title": "Woken again, still no trade",
+     "text": "Nine days later a clash between patrol boats there is confirmed. It is a new event, so Ushko wakes the agent again. No oil supply is hit and prices are flat, so again the agent decides to do nothing.",
+     "nodes": [
+      "events",
+      "store",
+      "ushko",
+      "agents",
+      "journal"
+     ],
+     "edges": [
+      "events-store",
+      "store-ushko",
+      "ushko-agents",
+      "ushko-journal",
+      "agents-store",
+      "agents-ushko",
+      "agents-journal"
+     ]
+    },
+    {
+     "title": "A strike is reported",
+     "text": "Later, during trading hours, a news wire reports a strike on an oil terminal on the route. Copies of its story and outlets tied to a side count for nothing, so the count stays at one and nothing wakes.",
      "nodes": [
       "events",
       "store",
@@ -295,17 +335,6 @@ window.ARCH = {
      "edges": [
       "events-store",
       "store-ushko"
-     ]
-    },
-    {
-     "title": "Copies count once",
-     "text": "Twenty outlets republish the wire's story, and the count stays at one. Outlets and officials tied to a side in the conflict, blogs and social posts count for nothing.",
-     "nodes": [
-      "events",
-      "store"
-     ],
-     "edges": [
-      "events-store"
      ]
     },
     {
@@ -320,8 +349,8 @@ window.ARCH = {
      ]
     },
     {
-     "title": "Ushko wakes the agent once",
-     "text": "Ushko matches the confirmed event to the watch by its codes, not its wording. It wakes the agent once with a snapshot of what it needs to know.",
+     "title": "Ushko wakes the agent the same way",
+     "text": "Ushko matches the confirmed strike to the same watch by its codes, not its wording, and wakes the agent just as before. To Ushko this wake is no different; it never decides what to do.",
      "nodes": [
       "store",
       "ushko",
@@ -335,8 +364,8 @@ window.ARCH = {
      ]
     },
     {
-     "title": "The wake names the event",
-     "text": "Ushko gives the agent a signed pass for this run, naming the event that woke it. The agent checks recent prices and proposes buying the oil fund with a stop-loss and a take-profit.",
+     "title": "This time the agent buys",
+     "text": "Ushko's signed pass for this run names the strike. The agent reads the evidence and its notes from earlier wake-ups, judges that it now fits its belief, and proposes buying an oil fund with a stop-loss and take-profit.",
      "nodes": [
       "ushko",
       "agents",
@@ -368,7 +397,7 @@ window.ARCH = {
     },
     {
      "title": "The order goes out",
-     "text": "The order goes to the broker with its exits attached, and Ushko starts watching the event. The trade fills about forty minutes after the first report.",
+     "text": "The order goes to the broker with its exits attached, and Ushko starts watching the strike for a dispute. The trade fills about forty minutes after the first report.",
      "nodes": [
       "risk",
       "journal",
@@ -387,7 +416,7 @@ window.ARCH = {
     },
     {
      "title": "Later news stays quiet",
-     "text": "Later reports add more sources but change nothing the trade relies on, so no one is woken. A dispute, or a change in who did what, would wake the agent at once.",
+     "text": "More sources confirm the strike, but the watch has already woken the agent for it, so no one is woken. A dispute would wake the agent at once, and a new event on the route would wake it to decide again.",
      "nodes": [
       "events",
       "store",
@@ -399,7 +428,7 @@ window.ARCH = {
      ]
     }
    ],
-   "lesson": "A trade linked to a world event waits until independent sources confirm it, so it enters tens of minutes after the headline, and only while the market is open."
+   "lesson": "Ushko wakes the agent for each confirmed event its broad watch matches, by codes alone. The agent decides each time, and most wake-ups end with no trade. A trade linked to an event waits for independent sources, so it lands tens of minutes after the headline."
   },
   {
    "id": "fake-event",

@@ -151,7 +151,7 @@ Live is identical to paper except for the broker adapter and its credentials. Ri
 ## Walkthroughs
 
 - [One trade on XYZ, start to finish](architecture/walkthroughs.md#one-trade-on-xyz-start-to-finish)
-- [Event-triggered trade: a confirmed strike, buy an oil ETF](architecture/walkthroughs.md#event-triggered-trade-a-confirmed-strike-buy-an-oil-etf)
+- [A broad event watch: three wakes, one oil ETF buy](architecture/walkthroughs.md#a-broad-event-watch-three-wakes-one-oil-etf-buy)
 - [A false event confirms and is then disputed](architecture/walkthroughs.md#a-false-event-confirms-and-is-then-disputed)
 - [Stale market data feed](architecture/walkthroughs.md#stale-market-data-feed)
 - [Oversized or out-of-universe order, including prompt injection](architecture/walkthroughs.md#oversized-or-out-of-universe-order-including-prompt-injection)

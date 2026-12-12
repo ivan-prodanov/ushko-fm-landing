@@ -2,7 +2,7 @@
 
 **Outside system** · Strikes, blockades, sanctions and outages, counted by code into confirmed events.
 
-The world-events source turns reports of strikes, blockades, sanctions and outages into matchable rows. In v1 a bought feed supplies one record per source story, and deterministic code in the store's ingest layer counts them into `event.state` rows: a closed type, registry codes for actors, targets and location, a computed severity, a status, and how many independent groups confirm it. Ushko matches only those fields, so 'if Iran strikes Yemen, buy oil' is one `observation_kind` condition whose cost follows news volume, not the number of theses. Five rules hold. R1: nothing confirms alone, whether one publisher, one vendor record or one extractor run. R2: fields derived from text may only remove weight, never add it. R3: every matchable value is corroborated, not just the event. R4: fail toward no trade. R5: risk bounds the loss per event, keyed on what ushko signs and the agent cites.
+The world-events source turns reports of strikes, blockades, sanctions and outages into matchable rows. In v1 a bought feed supplies one record per source story, and deterministic code in the store's ingest layer counts them into `event.state` rows: a closed type, registry codes for actors, targets and location, a computed severity, a status, and how many independent groups confirm it. Ushko matches only those fields, so a broad watch such as 'any confirmed strike, seizure or blockade on the Hormuz route' is one `observation_kind` condition whose cost follows news volume, not the number of theses, and the agent decides on each wake whether to trade. Five rules hold. R1: nothing confirms alone, whether one publisher, one vendor record or one extractor run. R2: fields derived from text may only remove weight, never add it. R3: every matchable value is corroborated, not just the event. R4: fail toward no trade. R5: risk bounds the loss per event, keyed on what ushko signs and the agent cites.
 
 [← System design overview](../architecture.md)
 
@@ -82,7 +82,7 @@ The world-events source turns reports of strikes, blockades, sanctions and outag
 
    *Why:* Vendor first-publish times are self-reported, so backfilled event history is at best estimated. Event strategies are the most exposed to model memory, because the model knows how a conflict went, so the rule that gates count only windows after the model's cutoff matters most here.
 
-11. Event theses trade the follow-through over hours to weeks, never the headline. From the first flash to the third independent group takes minutes to tens of minutes for major events, and hours or never for murky ones. Then come the 10-minute dwell, coalescing, delivery and a run of up to 300 s, so entries typically land 20 to 50 minutes after the first headline while the venue is open. Most world events happen outside a venue's `entry_sessions`: an entry then gets `VENUE_CLOSED`, and a `once` subscription has already fired. The agent should subscribe a time trigger at the open; the next run's `RunGrant` still carries the event while it is within `event_ref_window_h`.
+11. Event theses trade the follow-through over hours to weeks, never the headline. From the first flash to the third independent group takes minutes to tens of minutes for major events, and hours or never for murky ones. Then come the 10-minute dwell, coalescing, delivery and a run of up to 300 s, so when the agent decides to enter, the entry typically lands 20 to 50 minutes after the first headline while the venue is open. Most world events happen outside a venue's `entry_sessions`: an entry then gets `VENUE_CLOSED`, and a `once` subscription has already fired. The agent should subscribe a time trigger at the open; the next run's `RunGrant` still carries the event while it is within `event_ref_window_h`.
 
    *Why:* That delay is the price of R1 and R4. A harness that traded the first headline would trade whatever one outlet, or one attacker, said first.
 
@@ -405,26 +405,31 @@ events_adapter:                   # example defaults, configurable
 ```ts
 // The model's subscribe call, sent to ushko by the agents harness. It needs etf in
 // allowed_asset_classes and the oil ETF in both AgentConfig.universe and allowed_instruments.
+// The thesis is the agent's belief (a strike on a Gulf oil route would lift oil). The
+// condition is a broad structured watch on the route, not the event the agent expects.
 subscribe({
   new_thesis: { instrument_id: <oil ETF> },
   condition: { type: observation_kind, kinds: [event.state], where: [
-    { path: event_type, op: in, value: [strike] },
-    { path: actors, op: contains, value: IRN },
-    { path: targets, op: contains, value: YEM },
-    { path: status, op: "=", value: confirmed },
-    { path: severity, op: ">=", value: 3 } ] },
-  fire_policy: once,
+    { path: event_type, op: in, value: [strike, naval_attack, shipping_attack,
+                                        ship_seizure, blockade] },
+    { path: regions, op: contains, value: HORMUZ },
+    { path: status, op: "=", value: confirmed } ] },
+  fire_policy: every,
+  cooldown_s: 300,                   // the harness's min_cooldown_s for fire_policy every
   expires_at: <now + 30 d>,          // subscription_max_ttl_d
   deadline_at: <before expires_at>,
   message, why })
 // Ushko checks: kinds exactly [event.state]; no instrument_id on the leaf; event_type named
 // with = or in; on an instrument thesis status = confirmed and an actor, target, location
-// or region constraint (else invalid_condition, detail event_leaf_floor); IRN and YEM exist
+// or region constraint (else invalid_condition, detail event_leaf_floor); HORMUZ exists
 // in event.code as of now (else unknown_code). Events whose latest revision already
 // satisfies the leaf are listed in the reply as already_matched and never pulse it. The leaf
-// pulses at most once per (subscription_id, event_id), spent on its first pulse. An entry
-// also needs the venue in entry_sessions: if the event confirms while it is closed, the
-// agent subscribes a time trigger at the open.
+// pulses at most once per (subscription_id, event_id), spent on its first pulse, so with
+// fire_policy every it fires at most once per distinct confirmed event on the route and
+// stays active. Ushko only matches codes: the agent decides on each wake, and most
+// wakes end with no intent. An entry also needs the venue in entry_sessions: if the
+// event confirms while it is closed, an agent that wants to enter subscribes a time
+// trigger at the open.
 ```
 
 ## Failure modes
@@ -471,14 +476,14 @@ subscribe({
 ## Open questions
 
 - Which vendor, at what cost? Get two quotes and verify every capability listed under candidates before writing any figure.
-- Agent subscriptions last at most `subscription_max_ttl_d` (30), so each thesis that waits for a rare event needs a renewal run every month. Should event subscriptions get longer lifetimes?
+- Agent subscriptions last at most `subscription_max_ttl_d` (30), so each thesis that keeps an event watch for months needs a renewal run every month. Should event subscriptions get longer lifetimes?
 - `max_subscriptions_per_agent` (50) and `max_new_theses_per_run` (1) limit how many 'if X, then Y' theses one agent can hold. Should theses become data under a few agents?
 - With `one_thesis_per_instrument`, a second agent that wants oil gets `THESIS_CONFLICT`. Should several theses share one instrument (netting)?
 - 'Buy oil and gold' is two theses today, one per instrument, with no baskets. The per-event cap bounds their sum. Are baskets needed?
 - `allow_short` false makes a 'sell' thesis exit-only. Is that the intended operator configuration for event theses?
 - Event theses usually trade ETFs or futures: `etf` or `future` must be in `allowed_asset_classes`, and futures-roll handling is still open (see agents).
 - Event theses on a few chosen ETFs may need a `static_list` `universe_rule` in replay, which fails `static_universe_allowed` false at the replay gate. Can a `listing_filter` express them, or should the gate treat event strategies differently?
-- Most world events happen outside a venue's `entry_sessions`. A `once` subscription is then spent, and the agent must subscribe a time trigger at the open; its `event_refs` still apply within `event_ref_window_h`. Should ushko defer such wakes to the next entry session instead?
+- Most world events happen outside a venue's `entry_sessions`. A `once` subscription is then spent, and an agent that decides to enter must subscribe a time trigger at the open; its `event_refs` still apply within `event_ref_window_h`. Should ushko defer such wakes to the next entry session instead?
 - A split records one real event under two `event_id`s, each with its own per-event cap. Should the cap apply per cluster (`event_type` plus actor and target codes within `identity_window_h`)?
 - In an ongoing campaign, strikes within `identity_window_h` of an event's `event_time` join that event, so a `fire_policy` every subscription fires once for them. Should identity use a shorter window at hour precision?
 - Rare event types may never reach 30 closed theses after the model's cutoff. How should promotion treat a strategy that trades only them?
