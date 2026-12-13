@@ -1,28 +1,42 @@
-/* Ushko · the wall: the hero animation for ushko.fm.
+/* Ushko · the wall (final): the hero animation for ushko.fm.
 
-   A deep field of small sleeping pods, one per thesis. Ushko, the coral pod, sits on a news ticker
-   that replays a year of real headlines. Each headline carries a few structured topics, and Ushko
-   wakes exactly the pods whose subscription shares one (a plain set intersection, never the words):
-   thin coral threads go out to them, they open their eyes and read, and almost always close them
-   again. The ticker says so: "Fed news · woke 6 agents · none acted". When the woken pod belongs to
-   the next agent to act, its label shows what it concluded before it closes its eyes ("Not yet: the
-   board said no").
-   Three times a year a woken agent acts. It stays awake, the camera flies through the field into it,
-   and a small card beside it (under it on phones) shows its thesis, its earlier wake-ups (each "not
-   yet"), why it acts now, the order it proposed, and the risk engine's one-line verdict; only then do
-   the ticker and the counter say what came of it. The replay ends on the last one coming true the next
-   morning ("9½ hours before the news"), then the shape of the year so far, on the last day the news covers.
+   A deep field of small sleeping pods, one per thesis, sways slowly in parallax. Ushko, the coral
+   pod, sits on the news ticker at the bottom. A year of real headlines replays through the ticker;
+   for each one Ushko glances down at it, a shimmer runs over the field, and nothing wakes ("0 of N
+   theses match"). Three times a year a confirmed event matches exactly one thesis: a coral beam finds
+   that one pod, it wakes, and the camera dives from the whole field into it while the rest blurs and
+   falls away. The card shows the thesis and four steps (woken, proposed, checked, sent or nothing),
+   and an order ticket goes from the card through the risk engine into the broker, or is stopped at
+   the risk engine and drops away. Then the camera pulls back out and that pod keeps a badge.
 
-   Drop-in:  window.UshkoWall.mount(el, { theses, fires, noise, asOf, still }) -> { pause(), play(), destroy() }
+   The intro (optional, once per page load, about ten seconds): the camera starts very close on one
+   sleeping pod with its thesis under it, steps back as a second pod pops in with its own, and the
+   first line of text appears ("You already know what you'd do."). Then it pulls all the way out while
+   the rest of the field pops in, faster and faster ("You just don't know when."; the two first pods
+   keep a faint ring so the eye can follow them), Ushko pops up on the ticker ("Ushko does."), and the
+   three lines shrink into their corner and land there together, where the page's own heading takes
+   over; then the count chip comes in under it, and the year starts. The two close-up pods are the
+   first two that fire, so the year pays the intro off. A click or tap on the picture, Space, Enter or
+   Escape skips to the end of it; a small "Skip intro" button turns into a quiet "Replay intro" once
+   it is over.
+
+   Drop-in:  window.UshkoWall.mount(el, { theses, fires, noise, full, intro }) -> { pause(), play(), destroy() }
    It builds everything inside el (el itself is left as it is): a .w-scene[role=img] with the
-   picture, a Pause button over its top right corner, and a one-line caption under it. Elements with
-   [data-wall-mount] mount themselves from window.USHKO_THESES / USHKO_FIRES / USHKO_NOISE / USHKO_ASOF
-   ([data-wall-still="climax"] freezes on the last fire's follow-up, for the share image).
-   Everything on screen is a pure function of one clock, so ?debug&t=SECONDS freezes any beat
-   (add &info for the beat times, &nofilter to try the no-canvas-filter path). ?fire=N starts the
-   loop just before the Nth fire (and picks the still frame under reduced motion).
-   With the data as shipped the loop is 53.15 s: fires land at 8.30, 16.70 and 36.45 (verdicts 3.2 s
-   later), the follow-up at 45.45, the end at 50.20. */
+   picture, and a Pause button (plus the Skip / Replay intro button) over its top right corner.
+     full: true          the picture is the whole screen: a narrower ticker, the dive's card kept clear
+                         of the page's heading, the count chip under that heading
+     intro: { lines: [3 strings], stack: element }
+                         play the intro with these three lines; stack is the page's heading that holds
+                         the same three lines (one child each) in their corner: the lines fly into it,
+                         and it is hidden while the intro plays
+   Elements with [data-wall-mount] mount themselves from window.USHKO_THESES / USHKO_FIRES /
+   USHKO_NOISE; [data-wall-full] sets full, and [data-wall-intro="#selector"] names the heading
+   (its children's text are the lines).
+   Everything on screen is a pure function of one clock, so ?debug&t=SECONDS freezes any beat, with
+   t counted from the start of the intro (add &info for the beat times, &nofilter to try the
+   no-canvas-filter path). ?skip starts right after the intro. ?fire=N skips the intro and starts the
+   year just before the Nth moment (and picks the still frame under reduced motion). Under reduced
+   motion there is no intro: one still frame, with the three lines already in their corner. */
 (function () {
   "use strict";
   if (window.UshkoWall) return;
@@ -42,46 +56,13 @@
   const mixc = (c1, c2, x) => [lerp(c1[0], c2[0], x), lerp(c1[1], c2[1], x), lerp(c1[2], c2[2], x)];
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th");
-  const lcFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : "");
-  const NUMW = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-  const timesText = (n) => ["no times", "once", "twice"][n] || `${NUMW[n] || n} times`;
-  // an agent's one-line reading: "Not yet:" or "Now:" in bold
-  // (a reading that lists things, "sell-off, board's no, Trump presses", wraps only after a comma)
-  const phrases = (s) => (/, /.test(s) ? s.split(", ").map((p) => p.replace(/ /g, " ")).join(", ") : s);
-  // a hyphenated word ("wake-up", "stop-loss", "10-year") never splits at its hyphen. The web fonts have no non-breaking
-  // hyphen (U+2011 would show a fallback glyph), so the word goes in a nowrap span. (hy takes escaped text, no tags.)
-  const hy = (h) => h.replace(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+/g, '<span class="w-nw">$&</span>');
-  const escHy = (s) => hy(esc(s));
-  const takeHTML = (x) => { const m = /^(Not yet:|Now:)\s*(.*)$/.exec(String(x)); return m ? `<b>${esc(m[1])}</b> ${escHy(phrases(m[2]))}` : escHy(x); };
-  // A verdict that has to wrap breaks only where it reads: it is a few parts that each stay whole, with a plain space
-  // between them ("Risk engine resized it:" "300 → 120 · filled"; "Risk engine:" "shorting not allowed ·" "nothing sent",
-  // so no line ends in "not"). A short tail stays with the verdict ("within limits · filled"); a long one keeps the dot
-  // on the line before. (Whole parts, not text next to a nowrap span: a balanced line breaks better around them.)
-  const nbh = (s) => hy(esc(s).replace(/ (\S+:)/g, "\u00a0$1"));
-  const nw = (h) => '<span class="w-nw">' + h + "</span>";
-  function verdictHTML(s) {
-    s = String(s);
-    const head = (h) => { const m = /^(Risk engine)\s+(.+)$/.exec(h); return m ? [m[1], m[2]] : [h]; };
-    let parts = null;
-    const n = /^(.*?:)\s*(\d[\d,.]*\s*→\s*\d[\d,.]*) · (\S+(?: \S+)?)$/.exec(s);
-    if (n) parts = [...head(n[1]), n[2] + " · " + n[3]];
-    else {
-      const m = /^([^:]+:) (.+?) · ([^·]+)$/.exec(s);
-      if (m) parts = [...head(m[1]), ...(m[2].length + m[3].length <= 24 ? [m[2] + " · " + m[3]] : [m[2] + " ·", m[3]])];
-    }
-    return parts ? parts.map((p) => nw(escHy(p))).join(" ") : nbh(s).replace(/ · /g, "\u00a0· ").replace(/ (\S+)$/, "\u00a0$1");
-  }
-  // "wakes on tariff news", but "wakes on Nvidia news"
-  const softWatch = (w) => (/^(Tariff|Oil|Sports|Election|Crypto|Retail|Weather|Gold|Bank|Bond|Housing|Jobs|Chip|Space|Media|Gaming|Natural|Metals|Crop|Shipping|Health|Obesity|Power|Bitcoin)\b/.test(w) ? lcFirst(w) : w);
+  // keep "300 → 120" and hyphenated words in one piece when a narrow card wraps
+  const tidy = (s) => esc(s).replace(/([A-Za-z])-([A-Za-z])/g, "$1\u2011$2").replace(/(\d[\d,.]*\s*→\s*\d[\d,.]*)/g, '<span class="w-nw">$1</span>');
   function seeded(seed) {
     let a = seed >>> 0;
     return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
   const hash = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 13; h = Math.imul(h, 0x27d4eb2f); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  // style writes only when the value changes (most of the page is still most of the time)
-  const sty = (el, k, v) => { const c = el.__ws || (el.__ws = {}); if (c[k] !== v) { c[k] = v; el.style[k] = v; } };
-  const tog = (el, cls, on) => { const k = "c:" + cls, c = el.__ws || (el.__ws = {}); if (c[k] !== !!on) { c[k] = !!on; el.classList.toggle(cls, !!on); } };
-  function hide(el) { sty(el, "visibility", "hidden"); sty(el, "opacity", "0"); }
 
   // ---- the calendar -----------------------------------------------------------------------------
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -100,103 +81,91 @@
     return MON[mi] + " " + (d - MSTART[mi] + 1);
   }
   const hhmm = (s) => (/^\s*\d{1,2}:\d{2}\s*$/.test(String(s || "")) ? String(s).trim() : "");
-  const minsOf = (s) => { const x = hhmm(s); return x ? +x.split(":")[0] * 60 + +x.split(":")[1] : -1; };
-  // a moment: minutes since Jan 1, 00:00 (US Eastern); a news item with no time sits at midday
-  const momentOf = (date, time, dflt) => { const d = parseDay(date); if (d < 0) return -1; const m = minsOf(time); return d * 1440 + (m >= 0 ? m : dflt); };
-  // "9½ hours", from two moments
-  function hoursText(mins) {
-    const h = Math.round(mins / 30) / 2;
-    if (!(h > 0)) return "";
-    const whole = Math.floor(h);
-    return (whole ? whole : "") + (h % 1 ? "½" : "") + (h === 1 ? " hour" : " hours");
-  }
 
   // ---- the beats ----------------------------------------------------------------------------------
-  // In seconds from the moment a headline lands in the ticker.
+  // One fire, in seconds from the moment its headline lands in the ticker.
   const B = {
-    open: [0.1, 0.36],     // the woken pods open their eyes as the threads reach them (far ones a little later)
-    shut: [0.86, 1.1],     // ... and close them again: not yet
-    lock: 0.45, beam: [0.5, 0.95], wake: 0.9, // the one that acts stays awake, hops, and the beam finds it
-    zoom: [1.15, 2.6],     // the camera flies through the field into it
-    card: [2.3, 2.75],     // its card unfolds
-    verdict: 3.2,          // the risk engine's verdict; the counter and the ticker say what came of it in that frame
-    grey: 3.6,             // a rejected one falls back asleep
-    hold: 6.8,             // the card folds (later for the fire with a follow-up)
+    lock: 0.22, beamA: 0.28, beamB: 0.8, wake: 0.8,
+    zoomA: 1.3, zoomB: 2.95, cardA: 2.55, cardB: 3.0, ticks: [3.1, 3.7, 4.35, 5.0],
+    grey: 5.45, foldA: 7.3, foldB: 7.55, backA: 7.35, backB: 8.95, badge: 8.65,
   };
-  // a headline that wakes the next agent to act: its label says what it concluded, just before it closes its eyes.
-  // "wakes on …" fades out, the bubble takes the size of the new line, then "Not yet: …" fades in: never both at once.
-  const TAKE = { out: [0.6, 0.72], size: [0.66, 0.82], in: [0.8, 0.96] };
-  const ADD_LAND = 0.62;  // a thesis written down: its pod has landed, and the counter counts it
-  // the follow-up: what happened next, the year's climax
-  const FB = { hop: [0.2, 0.75], cam: [0.45, 1.45], chip: [1.2, 1.5], stamp: [1.35, 1.75], out: [3.85, 4.7] };
-  const START = 0.7;     // Jan 1: everyone asleep, two of them labelled
+  const FIRE = 9.5;      // a fire's slot
   const GAP0 = 1.15;     // the quick headlines that open the year
-  const GAP = 1.2;       // an ordinary headline (never faster than this: calm, no flicker)
-  const ARC = 2.65;      // a wake-up of the next agent to act: its label's "Not yet: …" stays up 1.8 s
-  const ADD = 2.2;       // a thesis written down: its pod arrives on the wall
-  const FOLLOW = 4.75;   // the follow-up and its stamp
-  const SNAP = 0.1;      // the old headline has gone: the new one, and its date, start to show
-  const END_HOLD = 2.45; // the end of the replay: the pods that acted, ringed and labelled
+  const GAP = 1.3;       // an ordinary headline's slot
+  const NEAR = 1.9;      // a headline that nearly matches a thesis (that thesis shows beside it)
+  const ADD = 3.0;       // a headline on the day a new thesis is written down (its pod drops in)
+  const FOLLOW = 3.4;    // what happened next, right after a fire
+  const RUN = 0.3;       // the calendar rolls on to the new headline's date as it lands
+  const END_HOLD = 3.6;  // the end of the year: the woken pods ringed and labelled
   const RESET = 0.5;     // the badges fade, the year starts again
-  const MAX_LOOP = 54;
-  const STILL_U = B.verdict + 1.2; // reduced motion: a fire with its card open and its verdict in
-  const SHORT_H = 480;   // a phone scene shorter than this: the smaller Ushko, and the cards drop their extra rows
-  const fireBeats = (extra) => { const fold = B.hold + extra; return { fold, foldB: fold + 0.25, backA: fold + 0.05, backB: fold + 1.35, badge: fold + 1.05, len: fold + 1.6 }; };
+  const MAX_LOOP = 62;
+  const RING = 1.3;      // the shimmer that runs over the field when Ushko hears something
+  const STILL_U = B.ticks[3] + 1.0; // reduced motion: a fire with its card open, ticks done, ticket docked
 
-  function buildTimeline(fires, noise, adds, endDay) {
-    // the headlines shown: every picked one (all of them if none is), every thesis written down and the
-    // headline that prompted it; the loop ends on the last fire's follow-up
-    const last = fires[fires.length - 1];
-    const stopM = last && last.follow ? last.follow.m : Infinity;
+  // The intro, in seconds from the page load. The year starts at IB.end.
+  const IB = {
+    pod1: 0.15, tag1: 0.55,              // one pod, very close (the camera creeps in on it); then its thesis
+    out1A: 1.3, out1B: 2.6,              // the camera steps back...
+    pod2: 1.95, tag2d: 0.3,              // ...and a second pod pops in beside it as soon as it is in frame
+                                         // (pod2 is the earliest; the layout may make it later), its thesis tag2d after
+    l1: 3.45,                            // "You already know what you'd do." (the two theses have the screen to themselves first)
+    crowdA: 4.0, crowdB: 7.3,            // the rest pop in, a few, then more and more
+    tagsOff: 4.8,                        // the two theses step aside (their pods keep a faint ring)
+    out2A: 4.5, out2B: 7.7,              // the camera pulls all the way out
+    l2: 5.3,                             // "You just don't know when."
+    tick: 7.25, ushko: 7.6,              // the ticker slides up, Ushko pops up on it
+    l3: 8.35,                            // "Ushko does." (and Ushko's attention runs over the field)
+    flyA: 9.95, end: 10.75,              // the lines shrink into their corner and land there together; the year starts
+    chip: 0.3,                           // then the count chip fades in under it
+  };
+  const IL = [IB.l1, IB.l2, IB.l3];
+  const IN = 0.5;      // a line's way in
+  const BACK = 0.56;   // an earlier line steps back to this size when the next one arrives
+
+  function buildTimeline(fires, noise) {
+    // the headlines between the fires: every picked one (and every one that adds a thesis), at least
+    // three before the first fire and three between the first two, at least one between later fires
+    const cuts = [-1].concat(fires.map((F) => F.day), [366]);
     const hasPicks = noise.some((n) => n.pick);
-    const cands = noise
-      .filter((n) => n.m < stopM && (!hasPicks || n.pick || adds.some((a) => a.day === n.day && a.m > n.m)))
-      .map((n) => {
-        const arc = fires.find((F) => F.m > n.m && n.woken.indexOf(F.ti) >= 0) || null;
-        const w = arc ? arc.wakes.find((x) => x.headline === n.headline) : null;
-        return { kind: "noise", m: n.m, day: n.day, time: n.time, text: n.headline, topics: n.topics, woken: n.woken, arc, take: w && w.take ? String(w.take) : "" };
-      })
-      .concat(adds.filter((a) => a.m < stopM).map((a) => ({ kind: "add", m: a.m, day: a.day, time: a.time, ti: a.ti, woken: [] })));
-    // never cut: a thesis written down, the headline that prompted it, and the earlier wake-ups of an agent that acts
-    cands.forEach((c) => { c.must = c.kind === "add" || !!c.arc || adds.some((a) => a.day === c.day && a.m > c.m); });
     const groups = [];
-    for (let i = 0; i <= fires.length; i++) {
-      const lo = i ? fires[i - 1].m : -Infinity, hi = i < fires.length ? fires[i].m : Infinity;
-      groups.push(cands.filter((c) => c.m > lo && c.m < hi).sort((a, b) => a.m - b.m));
-    }
-    // only the next agent to act is followed: an earlier wake-up of a later one is a plain headline (still never cut)
-    groups.forEach((g, i) => g.forEach((c) => { if (c.arc && c.arc !== fires[i]) { c.arc = null; c.take = ""; c.quiet = true; } }));
-    // (between two fires a stretch may go quiet: the wake-ups of the agents that act matter more)
-    const minOf = (i) => (!fires.length ? 8 : i === 0 ? 3 : i < fires.length ? 0 : last.follow ? 0 : 1);
-    const lenOf = (c, i) => (c.kind === "add" ? ADD : c.arc ? ARC : i === 0 && fires.length ? GAP0 : GAP);
-    const total = () => START + END_HOLD + RESET + fires.reduce((a, F) => a + F.beats.len + (F.follow ? FOLLOW : 0), 0) +
-      groups.reduce((a, g, i) => a + g.reduce((b, c) => b + lenOf(c, i), 0), 0);
-    // too long: drop the quietest headline (fewest woken) from the stretch with the most to spare, and first from the
-    // stretch before the first fire (the first act comes soon)
-    const spare = (i) => groups[i].filter((c) => !c.must).length;
+    for (let i = 0; i + 1 < cuts.length; i++) groups.push(noise.filter((n) => n.day > cuts[i] && n.day < cuts[i + 1]));
+    const minOf = (i) => (!fires.length ? 8 : i <= 1 ? 3 : i < fires.length ? 1 : fires[i - 1] && fires[i - 1].follow ? 0 : 1);
+    const lenOf = (n, i) => (n.adds ? ADD : n.near != null ? NEAR : i === 0 && fires.length ? GAP0 : GAP);
+    const sel = groups.map((g, i) => {
+      let s = g.filter((n) => n.adds || (hasPicks && n.pick));
+      let need = Math.min(g.length, Math.max(minOf(i), hasPicks ? 0 : Math.round((cuts[i + 1] - Math.max(0, cuts[i])) / 40)));
+      if (s.length < need) {
+        const rest = g.filter((n) => s.indexOf(n) < 0), k = need - s.length;
+        for (let j = 0; j < k; j++) s.push(rest[Math.min(rest.length - 1, Math.floor(((j + 0.5) * rest.length) / k))]);
+        s = Array.from(new Set(s)).sort((a, b) => a.day - b.day);
+      }
+      return s;
+    });
+    const total = () => fires.reduce((a, F) => a + FIRE + (F.follow ? FOLLOW : 0), END_HOLD + RESET) + sel.reduce((a, s, i) => a + s.reduce((b, n) => b + lenOf(n, i), 0), 0);
     while (total() > MAX_LOOP) {
-      let bi = -1, bn = 0;
-      groups.forEach((g, i) => { const free = spare(i); if (free && g.length > minOf(i) && free >= bn) { bi = i; bn = free; } });
-      if (fires.length && spare(0) && groups[0].length > minOf(0)) bi = 0;
+      let bi = -1;
+      sel.forEach((s, i) => { if (s.filter((n) => !n.adds).length > minOf(i) && (bi < 0 || s.length > sel[bi].length)) bi = i; });
       if (bi < 0) break;
-      const g = groups[bi];
-      let k = -1;
-      g.forEach((c, j) => { if (!c.must && (k < 0 || c.woken.length <= g[k].woken.length)) k = j; });
-      g.splice(k, 1);
+      const s = sel[bi];
+      let k = s.length - 1;
+      while (k >= 0 && (s[k].adds || s[k].near != null)) k--;
+      if (k < 0) k = s.findIndex((n) => !n.adds);
+      if (k < 0) break;
+      s.splice(k, 1);
     }
-    const stops = [{ kind: "start", day: 0, len: START, woken: [] }];
-    groups.forEach((g, i) => {
-      const F = i ? fires[i - 1] : null;
-      if (F) stops.push({ kind: "fire", F, m: F.m, day: F.day, time: F.time, topics: F.topics, woken: F.woken, len: F.beats.len });
-      const items = g.map((c) => Object.assign(c, { len: lenOf(c, i) }));
-      if (F && F.follow) items.push({ kind: "follow", F, m: F.follow.m, day: F.follow.day, time: F.follow.time, topics: F.topics, woken: F.follow.woken, len: FOLLOW });
-      items.sort((a, b) => a.m - b.m);
+    const stops = [];
+    sel.forEach((s, i) => {
+      const F = i > 0 ? fires[i - 1] : null;
+      if (F) stops.push({ kind: "fire", day: F.day, F, len: FIRE });
+      const items = s.map((n) => ({ kind: "noise", day: n.day, text: n.headline, near: n.near, why: n.why, adds: n.adds || null, len: lenOf(n, i) }));
+      if (F && F.follow) items.push({ kind: "follow", day: F.follow.day, F, len: FOLLOW });
+      items.sort((a, b) => a.day - b.day || (a.kind === "follow" ? -1 : 1));
       stops.push(...items);
     });
     let t = 0;
-    stops.forEach((s) => { s.t0 = t; if (s.kind === "fire") s.F.h = t; if (s.kind === "follow") s.F.fh = t; t += s.len; });
-    // the replay ends on the last day the data covers (the year is not over)
-    stops.push({ kind: "end", day: endDay, t0: t, len: END_HOLD + RESET, woken: [] });
+    stops.forEach((s) => { s.t0 = t; if (s.kind === "fire") s.F.h = t; t += s.len; });
+    const lastDay = Math.max(0, ...fires.map((F) => (F.follow ? F.follow.day : F.day)), ...noise.map((n) => n.day));
+    stops.push({ kind: "end", day: Math.max(lastDay, stops.length ? stops[stops.length - 1].day : 0), t0: t, len: END_HOLD + RESET });
     const E = stops[stops.length - 1];
     const L = t + END_HOLD + RESET;
     const stopAt = (tau) => {
@@ -204,14 +173,24 @@
       while (i + 1 < stops.length && stops[i + 1].t0 <= tau) i++;
       return i;
     };
-    return { L, stops, E, stopAt };
+    // the date rolls to the new headline's day while that headline lands, never ahead of it
+    const dayAt = (tau) => {
+      const i = stopAt(tau), s = stops[i];
+      const from = i > 0 ? stops[i - 1].day : 0;
+      return lerp(from, Math.max(from, s.day), inOut(env(0, RUN, tau - s.t0)));
+    };
+    // when the little "If ..." tags may show: never around a fire, a follow-up, a near miss or a new
+    // thesis (those bring their own), never at the end of the year
+    const quiet = fires.map((F) => [F.h - 0.6, F.h + B.backB + 0.35]);
+    stops.forEach((s) => { if (s.kind === "follow" || s.adds || s.near != null) quiet.push([s.t0 - 0.3, s.t0 + s.len + 0.1]); });
+    quiet.push([E.t0 - 0.4, L + 1]);
+    return { L, stops, E, stopAt, dayAt, quiet };
   }
 
   // ---- the pods ---------------------------------------------------------------------------------
   const INK = [28, 23, 71];
   const PAL = {
     sleep: { top: [226, 223, 255], bot: [170, 162, 247] },
-    read: { top: [255, 222, 168], bot: [255, 178, 84] },
     ok: { top: [255, 222, 168], bot: [255, 178, 84] },
     no: { top: [226, 224, 236], bot: [172, 168, 196] },
     awake: { top: [255, 216, 150], bot: [255, 168, 64] },
@@ -290,7 +269,7 @@
   }
 
   // Sprites: each pod state pre-drawn at a few sizes and blur levels, so hundreds of pods and a
-  // depth of field cost one drawImage each. "read" is a woken pod: amber, eyes open, looking down.
+  // depth of field cost one drawImage each.
   const TIERS = [24, 48, 96, 168];
   const LEVELS = [0, 0.02, 0.045, 0.08, 0.125, 0.18, 0.26];
   // Does this browser blur on a canvas? Setting ctx.filter where it is not supported only adds a
@@ -320,8 +299,7 @@
     const x = c.getContext("2d");
     const cx = w / 2, cy = pad + (Bw * 0.875) / 2;
     if (blur > 0 && FILTER) x.filter = "blur(" + blur.toFixed(2) + "px)";
-    const open = state === "read";
-    drawPod(x, cx, cy, Bw, PAL[state].top, PAL[state].bot, open ? 1 : 0, 0, open ? 0.9 : 0, true);
+    drawPod(x, cx, cy, Bw, PAL[state].top, PAL[state].bot, 0, 0, 0, true);
     if (blur > 0 && !FILTER) {
       // no canvas filter: blur by shrinking and growing back, a few times, with smoothing on
       const k = Math.max(1.5, blur / 1.2), sw = Math.max(2, Math.round(w / k)), sh = Math.max(2, Math.round(h / k));
@@ -361,8 +339,12 @@
     ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.6l4 4 8-9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v12M6.8 12.6l5.2 5.2 5.2-5.2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     no: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>',
+    dot: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8" fill="currentColor"/></svg>',
     pause: '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="1.5" width="3" height="11" rx="1.2" fill="currentColor"/><rect x="8.5" y="1.5" width="3" height="11" rx="1.2" fill="currentColor"/></svg>',
+    replay: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M4.4 1.9v3.1h3.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     play: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 1.9v10.2a.9.9 0 0 0 1.37.77l8.2-5.1a.9.9 0 0 0 0-1.54l-8.2-5.1A.9.9 0 0 0 3.5 1.9z" fill="currentColor"/></svg>',
+    lock: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="7" width="11" height="7.5" rx="2" fill="currentColor"/><path d="M5 7V5.2a3 3 0 0 1 6 0V7" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>',
+    tray: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9.5h3.2l1 1.8h3.6l1-1.8H14v3.2a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 12.7z" fill="currentColor"/><path d="M3.6 8.2 4.8 3.6h6.4l1.2 4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   };
   const verdictKind = (v) => (/^\s*[↓]/.test(v || "") ? "warn" : /^\s*[✕✗×]/.test(v || "") ? "no" : "ok");
   const stripMark = (v) => String(v || "").replace(/^\s*[✓✔↓✕✗×]\s*/, "");
@@ -371,149 +353,129 @@
   function mount(el, opts) {
     opts = opts || {};
     const noop = () => {};
-    // (the same filter as landing.js, so the hero's count and the page's always agree)
-    const theses = (opts.theses || []).filter((t) => t && t.id != null && t.thesis);
-    if (!el || !theses.length) {
-      // no data (theses.js missing or empty): show the page's own still picture, the one it gives without JavaScript
-      const ns = el && el.querySelector("noscript");
-      if (ns && !el.querySelector(".wall-still")) el.insertAdjacentHTML("beforeend", ns.textContent);
-      return { pause: noop, play: noop, destroy: noop };
-    }
+    // the page may hide its heading until the intro has taken it over (html.intro-wait): give it back
+    // whenever there is no intro to play
+    const unwait = () => document.documentElement.classList.remove("intro-wait");
+    const theses = (opts.theses || []).filter((t) => t && t.id != null && t.if && t.then);
+    if (!el || !theses.length) { unwait(); return { pause: noop, play: noop, destroy: noop }; }
     const N = theses.length;
     const year = opts.year || 2026;
-    const fmt = (n) => n.toLocaleString("en-US");
-    const fmtN = fmt(N);
     const index = {};
     theses.forEach((t, i) => { if (!(String(t.id) in index)) index[String(t.id)] = i; });
-    const tops = theses.map((t) => (Array.isArray(t.topics) ? t.topics.map(String) : []));
-    const addedM = theses.map((t) => (t.added ? momentOf(t.added, t.addedTime, 0) : -1));
-    const byTopic = {};
-    tops.forEach((ts, i) => ts.forEach((x) => { (byTopic[x] = byTopic[x] || []).push(i); }));
-    // who a news item wakes: every thesis on the wall whose topics share one with it. Plain code: a set
-    // intersection on structured fields, never the words.
-    function wokenBy(topics, m) {
-      const out = new Set();
-      (topics || []).forEach((x) => (byTopic[x] || []).forEach((i) => { if (addedM[i] < 0 || addedM[i] < m) out.add(i); }));
-      return Array.from(out).sort((a, b) => a - b);
-    }
-    // what a topic is called, from what the theses that watch only it asked for ("Fed news")
-    const NAME = {};
-    theses.forEach((t, i) => { if (tops[i].length === 1 && t.watch && !NAME[tops[i][0]]) NAME[tops[i][0]] = String(t.watch); });
-    function subjectOf(topics) {
-      const names = (topics || []).map((x) => NAME[x] || x.charAt(0) + x.slice(1).toLowerCase() + " news");
-      if (names.length < 2) return names[0] || "News";
-      if (names.every((n) => / news$/.test(n))) return names.map((n) => n.replace(/ news$/, "")).join(" + ") + " news";
-      return names.join(" + ");
-    }
-    const watchOf = (ti) => softWatch(String(theses[ti].watch || subjectOf(tops[ti])));
-
-    // the three that act, and what happened next
     const seen = {};
     const fires = (opts.fires || [])
-      .map((f) => ({ f, day: parseDay(f && f.date), m: f ? momentOf(f.date, f.time, 720) : -1, ti: f ? index[String(f.thesis)] : undefined }))
+      .map((f) => ({ f, day: parseDay(f && f.date), ti: f ? index[String(f.thesis)] : undefined }))
       .filter((F) => F.day >= 0 && F.ti != null && !seen[F.ti] && (seen[F.ti] = 1))
-      .sort((a, b) => a.m - b.m);
+      .sort((a, b) => a.day - b.day);
     fires.forEach((F, j) => {
       F.j = j;
-      F.kind = verdictKind(F.f.verdict);
-      F.rej = !!F.f.rejected || F.kind === "no";
+      F.rej = !!F.f.rejected || verdictKind(F.f.verdict) === "no";
       F.ok = !F.rej;
+      if (j && F.day <= fires[j - 1].day) F.day = Math.min(363, fires[j - 1].day + 1);
       F.time = hhmm(F.f.time);
       F.label = String(F.f.label || theses[F.ti].tag || ordinal(j + 1));
-      F.topics = Array.isArray(F.f.topics) && F.f.topics.length ? F.f.topics.map(String) : tops[F.ti];
-      F.woken = wokenBy(F.topics, F.m);
-      if (F.woken.indexOf(F.ti) < 0) F.woken.push(F.ti);
-      F.wakes = (Array.isArray(F.f.wakes) ? F.f.wakes : []).filter((w) => w && w.headline);
       const fu = F.f.followup;
-      const fm = fu ? momentOf(fu.date, fu.time, 720) : -1;
-      F.follow = fu && fu.headline && fm > F.m
-        ? { day: Math.floor(fm / 1440), m: fm, time: hhmm(fu.time), date: String(fu.date), headline: String(fu.headline), note: String(fu.note || ""), woken: wokenBy(F.topics, fm) }
-        : null;
+      const fd = fu ? parseDay(fu.date) : -1;
+      F.follow = fu && fu.headline && fd >= F.day ? { day: fd, time: hhmm(fu.time), headline: String(fu.headline), note: String(fu.note || ""), date: String(fu.date) } : null;
     });
-    fires.forEach((F, j) => {
-      if (F.follow && fires[j + 1] && F.follow.m >= fires[j + 1].m) F.follow = null;
-      if (F.follow) {
-        // how long before the news it acted: from the two times when both are known, else the data's own note
-        const hrs = F.time && F.follow.time ? hoursText(F.follow.m - F.m) : "";
-        const nm = /(\d[\d½.,]*\s*(?:½\s*)?hours?)/.exec(F.follow.note);
-        F.follow.hours = hrs || (nm ? nm[1] : "");
-      }
-      F.beats = fireBeats(F.follow ? 0.6 : 0);
-    });
+    fires.forEach((F, j) => { if (F.follow && fires[j + 1] && F.follow.day >= fires[j + 1].day) F.follow = null; });
     const fireDays = new Set(fires.map((F) => F.day));
     const followDays = new Set(fires.filter((F) => F.follow).map((F) => F.follow.day));
+    // a thesis can be written down during the year ("added"): its pod drops in on that day's headline
+    const addedOn = {};
+    theses.forEach((t, i) => { const d = parseDay(t.added); if (d >= 0) (addedOn[d] = addedOn[d] || []).push(i); });
     const noise = (opts.noise || [])
-      .map((n) => n && { day: parseDay(n.date), time: hhmm(n.time), m: momentOf(n.date, n.time, 720), headline: n.headline, topics: Array.isArray(n.topics) ? n.topics.map(String) : [], pick: !!n.pick })
-      .filter((n) => n && n.day >= 0 && n.headline && !fireDays.has(n.day) && !followDays.has(n.day))
-      .sort((a, b) => a.m - b.m);
-    noise.forEach((n) => { n.woken = wokenBy(n.topics, n.m); });
-    // theses written down during the year
-    const adds = [];
-    theses.forEach((t, i) => { if (addedM[i] >= 0) adds.push({ ti: i, m: addedM[i], day: Math.floor(addedM[i] / 1440), time: hhmm(t.addedTime) }); });
-    // the shape of the year so far, from the whole data file: every wake-up of every news item, and how many acted
-    const yearWakes = noise.reduce((a, n) => a + n.woken.length, 0) + fires.reduce((a, F) => a + F.woken.length + (F.follow ? F.follow.woken.length : 0), 0);
-    // the last day the data covers ("Dec 12"), never before its last item
-    const lastDay = Math.max(0, ...noise.map((n) => n.day), ...fires.map((F) => (F.follow ? F.follow.day : F.day)));
-    const endDay = Math.max(lastDay, parseDay(opts.asOf));
-    const asOf = dayLabel(endDay);
-
-    const tl = buildTimeline(fires, noise, adds, endDay);
+      .map((n) => ({ day: parseDay(n && n.date), headline: n && n.headline, pick: !!(n && n.pick), near: n && n.near != null && index[String(n.near)] != null ? index[String(n.near)] : null, why: n && n.why ? String(n.why) : "" }))
+      .filter((n) => n.day >= 0 && n.headline && !fireDays.has(n.day) && !followDays.has(n.day))
+      .sort((a, b) => a.day - b.day);
+    noise.forEach((n) => { if (addedOn[n.day] && !n.adds) { n.adds = addedOn[n.day]; addedOn[n.day].done = true; } });
+    const tl = buildTimeline(fires, noise);
+    // theses added on a day with no headline in the replay are on the wall from the start
     const addAt = {};
-    tl.stops.forEach((s) => { if (s.kind === "add") addAt[s.ti] = s; });
-    tl.stops.forEach((s) => { if (s.topics) s.subj = subjectOf(s.topics); });
-    // The count is true on every frame: a thesis written down during the replay is not on the wall, and not counted,
-    // until its pod lands (the still frame shows every pod, so it counts them all).
-    const addStops = tl.stops.filter((s) => s.kind === "add");
-    const countAt = (tau) => N - (still ? 0 : addStops.filter((s) => tau < s.t0 + ADD_LAND).length);
+    tl.stops.forEach((s) => { if (s.adds) s.adds.forEach((ti) => { addAt[ti] = s; }); });
+    // the theses written down during the year without a headline of their own: their pods drop in wearing their label
+    let amb = [];
+    const presentAt = (tau) => { let n = N; for (const k in addAt) if (tau < addAt[k].t0 + 0.8) n--; for (const g of amb) if (tau < g.s0 + 0.45) n--; return n; };
+    const fmt = (n) => n.toLocaleString("en-US");
+    const fmtN = fmt(N);
+
+    // the intro: three lines, and the first two theses to fire as its two close-up pods
+    const full = !!opts.full;
+    const introOpt = opts.intro || null;
+    const introLines = introOpt && Array.isArray(introOpt.lines) ? introOpt.lines.map((s) => String(s || "").trim()).filter(Boolean).slice(0, 3) : [];
+    const INTRO = introLines.length === 3 && fires.length >= 2 ? IB.end : 0;
+    // (the heading keeps its corner, its clear field and the count chip under it with or without the intro)
+    const stackEl = introOpt && introOpt.stack && introOpt.stack.nodeType === 1 ? introOpt.stack : null;
+    const stackKids = stackEl ? Array.from(stackEl.children).slice(0, 3) : [];
 
     // ---- the DOM ----
     const root = document.createElement("div");
-    root.className = "wall";
+    root.className = "wall" + (full ? " is-full" : "");
     const line = '<div class="w-line"><p class="w-hl"></p><p class="w-sub"></p></div>';
     root.innerHTML =
       '<div class="w-scene" role="img">' +
       '<canvas class="w-canvas"></canvas>' +
       '<div class="w-count"><span class="w-count-pod"></span><span class="w-count-txt"></span></div>' +
-      '<div class="w-tag"><span class="w-tag-in"></span></div>'.repeat(2) +
+      '<div class="w-tag"><span class="w-tag-in"></span></div>'.repeat(3) +
+      '<div class="w-tag is-forced"><span class="w-tag-in"></span></div>' +
       '<div class="w-chip"></div>'.repeat(fires.length) +
-      '<div class="w-chip is-true"></div>' +
-      '<div class="w-stamp"><span class="w-stamp-k"></span><span class="w-stamp-b"></span></div>' +
+      (INTRO ? '<div class="w-itag"><span class="w-itag-k"></span><span class="w-itag-t"></span></div>'.repeat(2) : "") +
+      '<div class="w-ticket"><span class="w-tk-ord"></span><span class="w-tk-x">+ SL · TP</span><i class="w-tk-stamp">' + ICON.no + "</i></div>" +
+      '<div class="w-gate"><i>' + ICON.lock + "</i><span>Risk engine</span></div>" +
       '<div class="w-ticker"><span class="w-seat"></span><span class="w-date"></span><span class="w-name">Ushko</span>' +
+      '<span class="w-broker"><i>' + ICON.tray + '</i><span>Broker</span><b class="w-bk-s"></b></span>' +
       '<div class="w-news">' + line + line + '<div class="w-line w-measure"><p class="w-hl"></p><p class="w-sub">0</p></div></div></div>' +
+      (INTRO ? '<div class="w-ibig">' + introLines.map((s, i) => `<p class="w-iline${i === 2 ? " is-key" : ""}"><span>${esc(s)}</span></p>`).join("") +
+        introLines.map((s, i) => `<p class="w-iline is-sm${i === 2 ? " is-key" : ""}"><span>${esc(s)}</span></p>`).join("") + "</div>" : "") +
       '<div class="w-tip"></div>' +
       "</div>" +
-      '<button class="w-btn" type="button"></button>' +
-      '<p class="w-cap"></p>';
+      '<div class="w-ctl">' + (INTRO ? '<button class="w-skip" type="button"></button>' : "") + '<button class="w-btn" type="button"></button></div>';
     el.appendChild(root);
     const $ = (s) => root.querySelector(s);
     const scene = $(".w-scene"), canvas = $(".w-canvas"), ctx = canvas.getContext("2d");
     const countEl = $(".w-count"), countTxt = $(".w-count-txt");
-    const ticker = $(".w-ticker"), news = $(".w-news"), dateEl = $(".w-date"), nameEl = $(".w-name"), seatEl = $(".w-seat");
-    const tip = $(".w-tip"), btn = $(".w-btn"), stampEl = $(".w-stamp");
+    const ticker = $(".w-ticker"), dateEl = $(".w-date"), nameEl = $(".w-name"), seatEl = $(".w-seat");
+    const tip = $(".w-tip"), btn = $(".w-btn"), skipBtn = $(".w-skip");
+    const smEls = Array.from(root.querySelectorAll(".w-iline.is-sm"));
+    const ibig = INTRO ? Array.from(root.querySelectorAll(".w-iline:not(.is-sm)")).map((e, i) => ({ el: e, span: e.firstChild, w: 0, h: 0, sw: 0, sx: 0, fs: 0, wrap: false, sm: { el: smEls[i], span: smEls[i].firstChild, key: "" } })) : [];
+    const itags = INTRO ? Array.from(root.querySelectorAll(".w-itag")).map((e) => ({ el: e, k: e.firstChild, txt: e.lastChild, w: 0, h: 0, on: false, below: null })) : [];
+    const ticketEl = $(".w-ticket"), tkOrd = $(".w-tk-ord"), gateEl = $(".w-gate"), brokerEl = $(".w-broker"), bkS = $(".w-bk-s");
     const lines = Array.from(root.querySelectorAll(".w-news > .w-line:not(.w-measure)")).map((e) => ({ el: e, hl: e.querySelector(".w-hl"), sub: e.querySelector(".w-sub"), key: null }));
     const measure = $(".w-measure"), measureHl = measure.querySelector(".w-hl");
-    const tags = Array.from(root.querySelectorAll(".w-tag")).map((e) => ({ el: e, txt: e.firstChild, key: null, w: 0, h: 0, wl: null, kl: null }));
-    const chipEls = Array.from(root.querySelectorAll(".w-chip:not(.is-true)"));
-    const chips = fires.map((F, j) => ({ el: chipEls[j], F, w: 0, h: 0 }));
+    const tags = Array.from(root.querySelectorAll(".w-tag:not(.is-forced)")).map((e) => ({ el: e, txt: e.firstChild, key: -1, w: 0, h: 0, on: false, below: null }));
+    const ftag = { el: $(".w-tag.is-forced"), key: null, w: 0, h: 0, on: false, below: null };
+    ftag.txt = ftag.el.firstChild;
+    const chips = Array.from(root.querySelectorAll(".w-chip")).map((e, j) => ({ el: e, F: fires[j], w: 0, h: 0, on: false }));
     chips.forEach((c) => { c.el.innerHTML = `${esc(c.F.label)} <i class="${c.F.ok ? "is-ok" : "is-no"}">${c.F.ok ? ICON.ok : ICON.no}</i>`; });
-    const trueChip = { el: $(".w-chip.is-true"), key: null, w: 0, h: 0 };
-    $(".w-cap").innerHTML = `<b>Each pod is one thesis.</b> Real ${year} news; the theses, readings and orders are illustrative.`;
 
     // one card per fire, built once
-    fires.forEach((F) => { F.card = buildCard(F); scene.insertBefore(F.card.el, stampEl); });
+    fires.forEach((F) => { F.card = buildCard(F); scene.insertBefore(F.card.el, ticketEl); });
 
-    // the order the agent proposed ("Buy 300 NVDA"); the thesis's lean ("buy NVDA") where the data has none
-    function orderOf(F) { return String(F.f.order || theses[F.ti].then || ""); }
-    // Two or three sentences for screen readers (the worked example and the list of theses on the page carry the
-    // detail), in words, no symbols. The still frame (reduced motion) is not an animation, so it does not say so.
-    function sceneLabel() {
-      const k = fires.length, FU = fires.find((F) => F.follow);
-      const did = FU ? stampKicker(FU).replace(/^The agent /, "") : "";
-      const later = still ? [] : addStops;
-      const more = !later.length ? "" : later.length === 1 ? `, and a ${ordinal(N)} written down on ${dayLabel(later[0].day)}` : `, and ${later.length} more written down during the year`;
-      return `${still ? "" : "Animation: "}${fmt(N - later.length)} theses as sleeping pods${more}. Ushko replays ${year}’s real headlines and wakes only the agents that watch each one’s subject; most go back to sleep. ` +
-        (k ? `${timesText(k).replace(/^./, (c) => c.toUpperCase())} an agent acted.` : "No agent acted.") +
-        (FU && did !== "acted" ? ` One ${did} ${FU.follow.hours ? FU.follow.hours + " " : ""}before “${FU.follow.headline}”.` : "");
+    // the intro's two theses, in their labels
+    itags.forEach((g, i) => {
+      const T = theses[fires[i].ti];
+      g.k.textContent = T.tag || "Thesis";
+      g.txt.innerHTML = `<b>If</b> ${esc(T.if)} <b>→</b> ${esc(T.then)}`;
+    });
+
+    // The picture is one image to screen readers: its aria-label is its text alternative, and every
+    // word drawn inside it (the intro's lines, the chip, the ticker, the cards) is hidden from them, so
+    // nothing is read twice. The page's own heading carries the message.
+    const hideKids = () => Array.from(scene.children).forEach((c) => c.setAttribute("aria-hidden", "true"));
+    hideKids();
+    const th = (F) => theses[F.ti];
+    const story = () =>
+      `${fmtN} theses sleep as small lilac pods in a deep field. Ushko, the coral pod, sits on a news ticker that replays ${year}’s real headlines; the theses, orders and fills are illustrative. Most headlines match no thesis, and nothing wakes. ` +
+      fires.map((F) => `On ${F.f.date}${F.time ? " at " + F.time + " Eastern" : ""}, “${F.f.headline}”, confirmed by ${F.f.publishers} independent publishers, wakes the one pod holding “If ${th(F).if}, ${th(F).then}”. ${still ? "" : "The view dives into it; "}its agent proposes “${F.f.order}”, the risk engine says “${stripMark(F.f.verdict)}”, and ${F.rej ? "the order is stopped at the risk engine: nothing is sent to the broker" : "the order goes through to the broker: " + String(F.f.outcome || "filled").replace(/\s*·\s*/g, ", ").toLowerCase()}.${still ? "" : " Then the view pulls back out."}` +
+        (F.follow ? ` Next, on ${F.follow.date}${F.follow.time ? " at " + F.follow.time : ""}: “${F.follow.headline}”. ${F.follow.note}.` : "")).join(" ") +
+      (fires.length ? ` By the end of the replay ${fires.length} of ${fmtN} theses woke.` : "");
+    // (said for what is on screen: the animation with its intro, or the still picture under reduced motion)
+    function setLabel() {
+      const F = still ? stillF : null;
+      const lead = still
+        ? `Still picture of an animation${F ? `: the moment “${F.f.headline}” wakes the one pod holding “If ${th(F).if}, ${th(F).then}”, its card open` : ": the end of the replayed year"}. The animation: `
+        : `Animation: ${INTRO ? "it opens on two sleeping agents, one thesis each, then pulls back to hundreds. " : ""}`;
+      scene.setAttribute("aria-label", lead + story());
     }
 
     const DEBUG = /[?&]debug(?:[=&]|$)/.test(location.search);
@@ -526,275 +488,237 @@
       if (/[?&]info(?:[=&]|$)/.test(location.search)) {
         info = document.createElement("div");
         info.className = "w-debug";
+        info.setAttribute("aria-hidden", "true");
         scene.appendChild(info);
       }
     }
     const fm = /[?&]fire=(\d+)/.exec(location.search);
     const startFire = fm ? fires[clamp(+fm[1], 1, Math.max(1, fires.length)) - 1] || null : null;
-    const forceStill = opts.still ? String(opts.still) : "";
+    const startSkip = /[?&]skip(?:[=&]|$)/.test(location.search);
 
     // ---- the layout (redone when the box changes) ----
-    let W = 0, H = 0, dpr = 1, mode = "side", FL = 1, S = 1, AX = 0, AY = 0, dirty = true, ready = false;
-    let U = { x: 0, y: 0, w: 104, h: 91, top: 0 }, tkTop = 0, tkM = 6, Rmax = 400, topBand = 52, newsW = 300, tfmt = "et";
-    let pods = [], count = 0, podFor = {}, tagChipW = 56;
+    let W = 0, H = 0, dpr = 1, mode = "side", short = false, FL = 1, S = 1, AX = 0, AY = 0, dirty = true, ready = false;
+    let U = { x: 0, y: 0, w: 78, h: 68, top: 0 }, tkTop = 0, tkM = 6, tkL = 6, tkR = 0, Rmax = 400, countH = 34, topBand = 52;
+    // the page's heading and the count chip under it (full screen): nothing else may cover them
+    let mast = null, keep = [], ctlB = 52, yieldMast = false;
+    // the intro's camera and its pods' moments, worked out per layout
+    let IC = null;
+    let pods = [], nearPods = [], count = 0, nameBox = { l: 0, r: 0 }, K = { x: 0, y: 0, w: 60 }, gateW = 100, gateH = 26;
     const ZL = [3.0, 3.8, 4.8, 6.0, 7.4], ZP = [0.12, 0.18, 0.22, 0.24, 0.24], ZT = 4.4;
+    const tagMemo = new Map();
 
-    function textW(s, font) { ctx.font = font; return ctx.measureText(String(s).replace(/<[^>]+>/g, "")).width; }
-    const FONT = (w, px) => `${w} ${px}px "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif`;
-
-    // (keep: the web font has just arrived. The box is the same, so every label stays on the thesis it had, and is
-    // only measured and placed again: a label on screen never jumps to another pod.)
-    function layout(force, keep) {
+    function layout() {
       const r = scene.getBoundingClientRect();
       const w = Math.round(r.width), h = Math.round(r.height);
       const nd = Math.min(2, window.devicePixelRatio || 1);
       if (w < 80 || h < 120) { ready = false; return false; } // not laid out yet
-      if (!force && !dirty && ready && w === W && h === H && nd === dpr && pods.length) return false;
-      const prev = keep && ready && w === W && h === H && pods.length ? tl.stops.map((s) => (s.tags || []).map((g) => ({ ti: g.ti, take: g.take, isNew: g.isNew, pl: g.pl }))) : null;
+      if (!dirty && ready && w === W && h === H && nd === dpr && pods.length) return false;
       dirty = false;
       W = w; H = h; dpr = nd;
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       mode = W >= 540 ? "side" : "stack";
-      root.classList.toggle("is-narrow", mode === "stack");
+      // (a phone held sideways is laid out wide, but keeps the phone's compact type and controls)
+      short = mode === "side" && H < 460;
+      root.classList.toggle("is-narrow", mode === "stack" || short);
 
-      // the ticker is as tall as the longest line needs (two lines of headline at most)
+      // the ticker is as tall as the longest headline needs (two lines at most)
       ticker.style.height = "";
-      const ns = getComputedStyle(news);
-      newsW = ticker.clientWidth - (parseFloat(ns.left) || 16) - (parseFloat(ns.right) || 16);
-      for (const s of tl.stops) s.lt = lineText(s);
       let hl = 0;
       for (const s of tl.stops) {
-        if (!s.lt || !s.lt.hl) continue;
-        measure.className = "w-line w-measure" + (s.lt.cls ? " " + s.lt.cls : "");
-        measureHl.innerHTML = escHy(s.lt.hl);
+        const txt = s.kind === "fire" ? s.F.f.headline : s.kind === "follow" ? s.F.follow.headline : s.kind === "noise" ? s.text : "";
+        if (!txt) continue;
+        measure.classList.toggle("is-hot", s.kind === "fire");
+        measureHl.textContent = txt;
         hl = Math.max(hl, measure.offsetHeight);
       }
-      const tkH = Math.ceil(Math.max(mode === "side" ? 66 : 64, hl + (parseFloat(ns.top) || 15) + (parseFloat(ns.bottom) || 9) + 2));
+      const news = ticker.querySelector(".w-news"), ns = getComputedStyle(news);
+      const tkH = Math.ceil(Math.max(mode === "side" ? 64 : 62, hl + (parseFloat(ns.top) || 15) + (parseFloat(ns.bottom) || 9) + 2));
       ticker.style.height = tkH + "px";
+      // where the ticker is comes from the style sheet (full screen: narrower, and centred)
+      ticker.style.opacity = ""; ticker.style.transform = "";
       tkM = mode === "side" ? 6 : 4;
-      tkTop = H - tkM - tkH;
-      // Ushko sits whole on the ticker's top edge, clear of the date pill and with room for its name. On phones the
-      // pill carries the time only for a fire and its follow-up (the 9½ hours), in the longest form whose widest
-      // label still leaves the row [date][Ushko][name] room: "· 23:27 ET", then "· 23:27" with a smaller pill
-      // and Ushko, else none.
-      let uw = mode === "side" ? 104 : 76, ux = W / 2;
-      tfmt = "et";
-      tog(ticker, "is-tight", false);
+      tkTop = ticker.offsetTop;
+      tkL = ticker.offsetLeft;
+      tkR = tkL + ticker.offsetWidth;
+      // Ushko sits whole on the ticker's top edge
+      const uw = mode === "side" ? 78 : 60, uh = uw * 0.875;
+      const bw = brokerEl.offsetWidth, bm = mode === "side" ? 14 : 10;
+      // phones: keep Ushko clear of the broker (in its widest state) and of the date pill
+      let ux = (tkL + tkR) / 2;
       if (mode !== "side") {
-        const nw = nameEl.offsetWidth;
-        let fit = null;
-        // (a short scene, a phone with its browser bars showing, takes the smaller Ushko first: the pod that acts
-        // and its card need the height, and the pod that acts stays bigger than Ushko)
-        const forms = H < SHORT_H ? [[true, "et", 64], [true, "hm", 64], [true, "", 64]] : [[false, "et", 76], [false, "hm", 76], [true, "et", 64], [true, "hm", 64], [false, "", 76]];
-        for (const [tight, f, w] of forms) {
-          tog(ticker, "is-tight", tight);
-          tfmt = f;
-          const dl = parseFloat(getComputedStyle(dateEl).left) || 14;
-          let pw = 64;
-          for (const s of tl.stops) { dateEl.textContent = dateText(s); pw = Math.max(pw, dateEl.offsetWidth); }
-          const lo = tkM + dl + pw + 8 + w / 2, hi = W - tkM - 8 - nw - 8 - w / 2;
-          fit = { w, lo, hi };
-          if (lo <= hi) break;
-        }
-        uw = fit.w;
-        ux = Math.max(fit.lo, Math.min(ux, fit.hi));
-        dateKey = "";
+        const bc = brokerEl.className, bt = bkS.textContent;
+        brokerEl.classList.add("is-filled"); bkS.textContent = "✓";
+        const bwMax = brokerEl.offsetWidth;
+        brokerEl.className = bc; bkS.textContent = bt;
+        const dr = tkL + (parseFloat(getComputedStyle(dateEl).left) || 14) + Math.max(dateEl.offsetWidth, 70);
+        ux = Math.max(dr + 8 + uw / 2, Math.min(ux, tkR - bm - bwMax - 8 - uw / 2));
       }
-      const uh = uw * 0.875;
       U = { w: uw, h: uh, x: ux, y: tkTop + 2 - uh / 2 };
       U.top = U.y - uh / 2;
-      seatEl.style.left = (U.x - tkM - uw * 0.62).toFixed(1) + "px";
+      seatEl.style.left = (U.x - tkL - uw * 0.62).toFixed(1) + "px";
       seatEl.style.width = (uw * 1.24).toFixed(1) + "px";
-      nameEl.style.left = (U.x + uw / 2 + 8 - tkM).toFixed(1) + "px";
+      const nl = U.x + uw / 2 + 8;
+      nameEl.style.left = (nl - tkL).toFixed(1) + "px";
+      nameBox = { l: nl, r: nl + nameEl.offsetWidth };
+      K = { x: tkR - bm - bw / 2, y: tkTop, w: bw };
+      gateW = gateEl.offsetWidth;
+      gateH = gateEl.offsetHeight;
       FL = Math.max(W, H) * 0.9;
       Rmax = Math.max(Math.hypot(U.x, U.y), Math.hypot(W - U.x, U.y)) * 1.04;
 
-      // the counter, at its widest text, decides how much room it keeps (the year's wake-ups are the ticker's to say)
-      countTxt.innerHTML = `<b>${fmtN}</b> theses · none acted yet`;
-      topBand = Math.max(countEl.offsetHeight, btn.offsetHeight || 44) + (mode === "side" ? 8 : 6);
-      countKey = "";
-      // the "Thesis" tag at the start of a pod label, measured once with the fonts it has
-      const chip = document.createElement("b");
-      chip.className = "w-tg-b";
-      chip.textContent = "Thesis";
-      chip.style.cssText = "position:absolute;visibility:hidden;left:0;top:0";
-      scene.appendChild(chip);
-      tagChipW = chip.offsetWidth + (parseFloat(getComputedStyle(chip).marginRight) || 0);
-      chip.remove();
+      // the counter's widest text decides how much room it keeps
+      const keepTxt = countTxt.innerHTML;
+      countTxt.innerHTML = `<b>${fmtN}</b> theses · ${fires.length} woke in ${year}`;
+      countH = countEl.offsetHeight;
+      const countW = countEl.offsetWidth;
+      countTxt.innerHTML = keepTxt;
+      const ctl = $(".w-ctl");
+      // (hidden under reduced motion: where it would be)
+      ctlB = ctl.offsetHeight ? ctl.offsetTop + ctl.offsetHeight : (parseFloat(getComputedStyle(ctl).top) || 8) + 44;
+      // full screen: the count chip sits under the page's heading, and that corner is kept clear
+      keep = [];
+      mast = null;
+      if (stackEl) {
+        const sr = scene.getBoundingClientRect(), hr = stackEl.getBoundingClientRect();
+        const hx = hr.left - sr.left, hy = hr.top - sr.top;
+        const cy = hy + hr.height + (mode === "side" ? 14 : 10);
+        countEl.style.left = hx.toFixed(1) + "px";
+        countEl.style.top = cy.toFixed(1) + "px";
+        mast = { x0: hx, y0: hy, x1: Math.max(hx + hr.width, hx + countW), y1: cy + countH, hy1: hy + hr.height, hx1: hx + hr.width };
+        keep.push({ x0: mast.x0 - 10, y0: mast.y0 - 10, x1: mast.x1 + 14, y1: mast.y1 + 10 });
+        // each of its lines: where its words sit (a line's own box is as wide as the heading), and its type
+        stackKids.forEach((k) => {
+          const rg = document.createRange();
+          rg.selectNodeContents(k);
+          const r = rg.getBoundingClientRect(), cs = getComputedStyle(k);
+          k.__r = { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height, fs: parseFloat(cs.fontSize) || 20, ls: cs.letterSpacing, lh: cs.lineHeight };
+        });
+      } else { countEl.style.left = ""; countEl.style.top = ""; }
+      keep.push({ x0: ctl.offsetLeft - 8, y0: 0, x1: W, y1: ctlB + 8 });
+      // the band at the top that the field's words stay under (wide screens: the heading's corner is kept by keep[])
+      topBand = mast ? (mode === "side" ? ctlB + 8 : mast.y1 + 6) : Math.max(countEl.offsetTop + countH, ctlB) + (mode === "side" ? 8 : 6);
       ready = true;
-      buildField();
       placeCards();
-      placeClimax();
-      pickTags(prev);
-      tags.forEach((g) => { g.key = null; });
+      buildField();
+      tagMemo.clear();
+      buildAmb();
+      measureIntro();
+      buildIntro();
+      tags.forEach((g) => { g.key = -1; });
+      ftag.key = null;
       chips.forEach((c) => { c.w = 0; });
-      trueChip.key = null;
-      stampKey = null;
-      lines.forEach((ln) => { ln.key = null; });
+      tkFor = null;
+      tickKey = mastKey = "";
       if (hov) setTip(null, true);
       return true;
     }
+    const hits = (r, k) => r.x0 < k.x1 && r.x1 > k.x0 && r.y0 < k.y1 && r.y1 > k.y0;
+    const kept = (r) => keep.some((k) => hits(r, k));
 
-    // ---- the ticker's words for each moment ----
-    // the date pill: the day, and the time of day where there is room for it (on phones, only for a fire and its
-    // follow-up, in the form layout() found room for)
-    function dateText(s) {
-      let l = dayLabel(s.day);
-      if (s.time && (mode === "side" || (tfmt && (s.kind === "fire" || s.kind === "follow")))) l += " · " + s.time + (mode === "side" || tfmt === "et" ? " ET" : "");
-      return l;
-    }
-    // the status line: what Ushko did (which subject, how many it woke), and what came of it. Ushko knows
-    // nothing of theses: it never says one came true.
-    // (a fire's line says what came of it only once the risk engine has spoken: [as it lands, at the verdict])
-    function status(s, tail, later) {
-      const k = s.woken.length, ag = k === 1 ? "agent" : "agents";
-      const sub = esc(s.subj), end = (x) => (x ? " · " + x : "");
-      const forms = (x) => [`<b>${sub}</b> · woke ${k} ${ag}${end(x)}`, `<b>${sub}</b> · ${k} woke${end(x)}`, `${k} woke${end(x)}`];
-      // the longer line picks the form, so the verdict only adds its words to the end
-      const i = fitAt(forms(later || tail));
-      return later ? [forms(tail)[i], forms(later)[i]] : forms(tail)[i];
-    }
-    function fitAt(list) {
-      for (let i = 0; i < list.length; i++) if (textW(list[i], FONT(600, 13)) <= newsW - 2) return i;
-      return list.length - 1;
-    }
-    const fitSub = (list) => list[fitAt(list)];
-    function lineText(s) {
-      if (s.kind === "start") { const n0 = fmt(countAt(0)); return { cls: "is-end", hl: `${year}’s news, replayed.`, sub: fitSub([`${n0} agents asleep, each waiting for news on its subject`, `${n0} agents asleep, waiting for news`, `${n0} agents asleep`]) }; }
-      if (s.kind === "noise") return { hl: s.text, sub: status(s, "none acted") };
-      if (s.kind === "fire") { const v = status(s, "", s.F.rej ? "nothing sent" : "1 acted"); return { cls: "is-hot", hl: s.F.f.headline, sub: v[0], subV: v[1] }; }
-      if (s.kind === "follow") return { cls: "is-next", hl: s.F.follow.headline, sub: status(s, "") };
-      // a thesis written down: the date pill already says when
-      if (s.kind === "add") return { cls: "is-add", hl: `New thesis: ${theses[s.ti].thesis}`, sub: `wakes on ${esc(watchOf(s.ti))}` };
-      // the end of the replay, the day the data stops: the year is not over
-      if (s.kind === "end") return { cls: "is-end", hl: `${fmt(yearWakes)} news wake-ups. ${fires.length} acted.`, sub: fitSub([`Most ended in “not yet”. ${year} so far.`, `Most ended in “not yet”.`]) };
-      return null;
-    }
-
-    // where each fire's pod lands when the camera flies into it, and where its card unfolds
+    // where each fire's pod lands when the camera dives into it, where its card unfolds, and the
+    // path of its order ticket: out of the card, through the risk engine, into the broker
     function placeCards() {
       fires.forEach((F) => {
         const c = F.card, ce = c.el;
-        ce.classList.remove("is-tight", "is-down", "is-short", "is-shorter");
-        sty(ce, "visibility", "hidden");
+        ce.classList.remove("is-tight", "is-tighter", "is-tightest", "is-up", "is-down", "is-cover");
+        c.ticks.forEach((tk) => { tk.li.style.gridTemplateRows = "1fr"; });
+        c.wrap.style.borderTopColor = "";
+        // F.yield: 1, the count chip steps aside while the card is open; 2, the heading does too
+        F.yield = 0;
         if (mode === "side") {
-          // the pod on the left, big; the card beside it, smaller, pointing at it; the two centred together
-          const Wt = clamp(W * 0.235, 120, 152), width = Math.min(360, W - Wt - 24 - 40);
-          const x0 = Math.max(30, (W - (Wt + 24 + width)) / 2), px = x0 + Wt / 2, left = x0 + Wt + 24;
-          ce.style.width = width + "px";
-          const top0 = topBand + 10, bottom = U.top - 18;
-          let hgt = ce.offsetHeight;
-          if (hgt > bottom - top0) { ce.classList.add("is-tight"); hgt = ce.offsetHeight; }
-          let top = top0 + Math.max(0, (bottom - top0 - hgt) * 0.4);
-          if (top + hgt > bottom) top = Math.max(8, bottom - hgt);
-          const py = clamp(top + Math.max(Wt * 0.5, hgt * 0.34), top + Wt * 0.44, top + hgt - Wt * 0.3);
+          const Wt = clamp(W * 0.2, 100, 132);
+          // under the card: room for the ticket, the risk engine, and the ticket again
+          let bottom = Math.min(U.top - 30, tkTop - 13 - gateH - 56), cover = false;
+          // one place to try: the card as wide as the room from L0 allows (460 at most), tightened until it fits
+          const R = full ? W - clamp(W * 0.03, 16, 48) : W - 10;
+          const fit = (L0, top0) => {
+            ce.classList.remove("is-tight", "is-tighter");
+            const width = Math.min(460, R - L0 - Wt - 26);
+            ce.style.width = width + "px";
+            let hgt = ce.offsetHeight;
+            if (hgt > bottom - top0) { ce.classList.add("is-tight"); hgt = ce.offsetHeight; }
+            if (hgt > bottom - top0) { ce.classList.add("is-tighter"); hgt = ce.offsetHeight; }
+            // (a phone held sideways: and without its kicker line)
+            ce.classList.remove("is-tightest");
+            if (hgt > bottom - top0 && short) { ce.classList.add("is-tightest"); hgt = ce.offsetHeight; }
+            return { L0, top0, width, hgt, ok: hgt <= bottom - top0 };
+          };
+          let P;
+          if (!full) P = fit(44, topBand + 12);
+          else {
+            // full screen: the pod and its card sit beside the page's heading, centred in the room
+            // that is left; if that is too narrow, under the heading, centred on the screen. A screen
+            // too short for either (a phone held sideways): the heading steps aside while the card is
+            // open, and if even that is not enough the card covers Ushko. Never the buttons' row.
+            const m = clamp(W * 0.03, 16, 48), top0 = ctlB + 12;
+            if (mast && R - (mast.x1 + 32) - Wt - 26 >= 380) P = fit(mast.x1 + 32, top0);
+            if (!P || !P.ok) { const Q = fit(m, mast ? Math.max(top0, mast.y1 + 20) : top0); if (!P || Q.ok) P = Q; }
+            if (!P.ok && mast) { F.yield = 2; P = fit(m, top0); }
+            if (!P.ok) { cover = true; bottom = tkTop - 20; P = fit(P.L0, P.top0); }
+          }
+          const { L0, top0, width } = P, hgt = P.hgt;
+          const cl = full ? L0 + (R - L0 - (Wt + 26 + width)) * 0.5 : L0;
+          const px = cl + Wt / 2, left = cl + Wt + 26;
+          let top = top0 + Math.max(0, (bottom - top0 - hgt) * 0.42);
+          if (top + hgt > bottom) top = Math.max(full ? top0 : 8, bottom - hgt);
+          const py = clamp(top + clamp(hgt * 0.36, 64, 124), top + 40, Math.max(top + 40, bottom - Wt * 0.44));
           F.Wt = Wt;
           F.P1 = { x: px, y: py };
-          F.box = { left, top, width, h: hgt, tail: py - top };
+          F.box = { left, top, width, h: hgt, tail: py - top, anchor: "top" };
+          if (cover) ce.classList.add("is-cover");
+          const gx = Math.min(left + width - 18 - gateW / 2, tkR - 14 - gateW / 2);
+          F.pipe = { gx, gy: cover ? top + hgt : lerp(top + hgt, tkTop - 13, 0.5), cover };
         } else {
-          // phones: the pod up top, the card under it (never over it), Ushko and the ticker under that. Short of
-          // room, the card drops its row of earlier wake-up dates (the replay showed them), then, in the still, its
-          // "came true" row (the ticker under it carries that news), and the pod shrinks, never below Ushko's size.
-          ce.classList.add("is-down");
-          const left = 10, width = W - 20;
+          // phones: the pod comes up close under the counter and the Pause button and peeks over the
+          // top of its card; the card sits above Ushko, or (short screens) over Ushko, never over the ticker
+          const Wt = clamp(W * 0.28, 84, 104), ph = Wt * 0.875;
+          const left = 8, width = W - 16;
           ce.style.width = width + "px";
-          let Wt = clamp(W * 0.31, 92, 116);
-          const minWt = Math.max(64, U.w + 8);
-          const podTop = topBand + 4, bottom = U.top - 10;
-          let gap = 16, hgt = ce.offsetHeight;
-          const room = () => bottom - (podTop + Wt * 0.875 + gap);
-          const fitWt = () => { if (hgt > room()) Wt = Math.max(minWt, (bottom - gap - hgt - podTop) / 0.875); };
-          fitWt();
-          if (hgt > room()) { ce.classList.add("is-short"); hgt = ce.offsetHeight; Wt = clamp(W * 0.31, 92, 116); fitWt(); }
-          if (hgt > room() && still) { ce.classList.add("is-shorter"); hgt = ce.offsetHeight; fitWt(); }
-          if (hgt > room()) { gap = 10; Wt = Math.max(U.w, (bottom - gap - hgt - podTop) / 0.875); }
-          const ph = Wt * 0.875;
-          // (only if it still cannot fit does it cover the top of Ushko)
-          const top = Math.min(podTop + ph + gap, Math.max(podTop + ph + 6, bottom - hgt));
+          ce.classList.add("is-down");
+          let hgt = ce.offsetHeight;
+          let band = topBand, peek = true;
+          const lim = Math.min(U.top - 14, tkTop - 13 - gateH - 22);
+          // short phones: if the card would have to cover Ushko under the heading and its chip, only the
+          // count chip steps aside while the card is open; the card comes up right under the heading's
+          // words (which stay), and its pod is tucked behind the card's top edge instead of peeking over it
+          if (mast && band + 2 + ph * 0.66 + hgt > lim) {
+            ce.classList.add("is-tighter");
+            if (band + 2 + ph * 0.66 + ce.offsetHeight > lim) { band = mast.hy1 + 8; peek = false; F.yield = 1; }
+            ce.classList.remove("is-tighter");
+          }
+          const podTop = band + 2;
+          let top = peek ? podTop + ph * 0.66 : band;
+          let bottom = lim;
+          let cover = false;
+          if (top + hgt > bottom) { ce.classList.add("is-tighter"); hgt = ce.offsetHeight; }
+          if (top + hgt > bottom) { cover = true; bottom = tkTop - 20; }
+          if (top + hgt > bottom) top = Math.max(band + (peek ? 2 : 0), bottom - hgt);
+          const py = peek ? Math.min(podTop + ph / 2, top + ph * 0.18) : top + 8 + ph / 2;
+          const px = W / 2;
           F.Wt = Wt;
-          F.P1 = { x: W / 2, y: podTop + ph / 2 };
-          F.box = { left, top, width, h: hgt, tailx: W / 2 - left };
+          F.P1 = { x: px, y: py };
+          F.box = { left, top, width, h: hgt, bottom: top + hgt, anchor: "top", tailx: px - left };
+          if (cover) ce.classList.add("is-cover");
+          const gx = cover ? Math.max(left + 12 + gateW / 2, K.x - K.w / 2 - 10 - gateW / 2) : tkR - 10 - gateW / 2;
+          // lift the gate off Ushko's head when they share a column
+          const hitsU = !cover && gx - gateW / 2 < U.x + U.w / 2 + 4;
+          const gy = cover ? top + hgt : hitsU ? Math.max(top + hgt + 4 + gateH / 2, Math.min(lerp(top + hgt, tkTop - 13, 0.5), U.top - 4 - gateH / 2)) : lerp(top + hgt, tkTop - 13, 0.5);
+          F.pipe = { gx, gy, cover };
         }
-        sty(ce, "opacity", "0");
+        // each tick row's height, so the card's live bottom is known while the rows grow
+        c.rowH = c.ticks.map((tk) => tk.li.offsetHeight);
+        ce.style.visibility = "hidden";
+        ce.style.opacity = "0";
         c.on = false;
       });
     }
-
-    // the follow-up: the stamp up top, the pod under it (closer than the rest, and bigger than Ushko), its "came
-    // true" label under that. Short of room, it steps down: a smaller stamp and tighter gaps, then the label beside
-    // the pod, then a smaller pod (still bigger than Ushko); it never runs into Ushko.
-    function placeClimax() {
-      fires.forEach((F) => {
-        if (!F.follow) return;
-        const side = mode === "side";
-        const big = Math.round(Math.max(side ? 124 : 92, U.w * 1.2)), small = Math.round(U.w * 1.08);
-        const steps = [
-          { tight: false, g1: side ? 30 : 24, g2: 14, Wc: big, beside: false },
-          { tight: true, g1: side ? 20 : 16, g2: 10, Wc: big, beside: false },
-          { tight: true, g1: side ? 20 : 16, g2: 10, Wc: Math.round(U.w * 1.2), beside: false },
-          { tight: true, g1: side ? 18 : 14, g2: 12, Wc: Math.round(U.w * 1.2), beside: true },
-          { tight: true, g1: 12, g2: 10, Wc: small, beside: true },
-        ];
-        const top = topBand + 8, bottom = U.top - 14;
-        stampEl.style.maxWidth = (W - 28) + "px";
-        stampEl.querySelector(".w-stamp-k").textContent = stampKicker(F);
-        stampEl.querySelector(".w-stamp-b").innerHTML = stampBig(F);
-        sty(stampEl, "visibility", "hidden");
-        trueChip.el.innerHTML = trueChipHTML(F);
-        let pick = null;
-        for (const st of steps) {
-          stampEl.classList.toggle("is-tight", st.tight);
-          const sw = stampEl.offsetWidth, sh = stampEl.offsetHeight, ph = st.Wc * 0.875;
-          trueChip.el.style.maxWidth = st.beside ? Math.max(140, W - 20 - st.Wc - 16 - 10) + "px" : side ? "460px" : "";
-          fitChip(trueChip.el);
-          const cw = trueChip.el.offsetWidth, ch = trueChip.el.offsetHeight;
-          const row = st.beside ? Math.max(ph * 1.1, ch) : ph * 1.1 + st.g2 + ch;
-          pick = { st, sw, sh, cw, ch, ph, tot: sh + st.g1 + row };
-          if (pick.tot <= bottom - top) break;
-        }
-        const { st, sw, sh, cw, ch, ph, tot } = pick;
-        const y0 = top + Math.max(0, (bottom - top - tot) * 0.45);
-        F.Wc = st.Wc;
-        F.stampTight = st.tight;
-        F.stampBox = { x: (W - sw) / 2, y: y0, w: sw, h: sh };
-        if (st.beside) {
-          // the pod on the left and its label on the right, the two centred together under the stamp
-          const rowH = Math.max(ph * 1.1, ch), x0 = Math.max(10, (W - (st.Wc + 16 + cw)) / 2);
-          F.PC = { x: x0 + st.Wc / 2, y: y0 + sh + st.g1 + rowH / 2 };
-          F.chipBox = { x: Math.min(W - 10 - cw, x0 + st.Wc + 16), y: y0 + sh + st.g1 + (rowH - ch) / 2, w: cw, h: ch };
-        } else {
-          F.PC = { x: W / 2, y: y0 + sh + st.g1 + ph * 0.55 };
-          F.chipBox = { x: clamp(W / 2 - cw / 2, 10, W - 10 - cw), y: y0 + sh + st.g1 + ph * 1.1 + st.g2, w: cw, h: ch };
-        }
-      });
-      trueChip.key = null;
-    }
-    // a label whose words wrap is as wide as its longest line, not the room it was given
-    function fitChip(el) {
-      el.style.width = "";
-      const sp = el.querySelector("span");
-      if (!sp || !document.createRange) return;
-      const r = document.createRange();
-      r.selectNodeContents(sp);
-      let a = Infinity, b = -Infinity;
-      for (const x of r.getClientRects()) { if (x.width > 0) { a = Math.min(a, x.left); b = Math.max(b, x.right); } }
-      const box = sp.getBoundingClientRect();
-      if (b > a && b - a < box.width - 1) el.style.width = Math.ceil(el.offsetWidth - (box.width - (b - a)) + 1) + "px";
-    }
-    const stampKicker = (F) => {
-      const t = orderOf(F);
-      const m = /^\s*(buy|sell)\s+(?:[\d,.]+\s+)?(\S+)/i.exec(t);
-      return m ? `The agent ${m[1].toLowerCase() === "buy" ? "bought" : "sold"} ${m[2].replace(/,$/, "")}` : "The agent acted";
-    };
-    const stampBig = (F) => (F.follow.hours ? `<span>${esc(F.follow.hours)}</span> <span>before the news</span>` : "<span>before the news</span>");
-    const trueChipHTML = (F) => `<i class="is-ok">${ICON.ok}</i><span><b>Came true:</b> ${escHy(theses[F.ti].thesis)}</span>`;
 
     function buildField() {
       const rnd = seeded(91731);
       const x0 = 12, x1 = W - 12, y0 = 12, y1 = tkTop - 4;
       const area = Math.max(1, (x1 - x0) * (y1 - y0));
-      count = Math.min(N, Math.max(Math.min(N, 12), Math.round(area / 1150)));
+      count = Math.min(N, Math.max(Math.min(N, 12), Math.round(area / 1200)));
       const inClearing = (x, y) => Math.hypot((x - U.x) / 1.45, y - U.y) < U.w * 0.85;
       const pts = [];
       for (let i = 0; i < count; i++) {
@@ -811,8 +735,11 @@
         }
         pts.push(best);
       }
-      // the pods that act sit at good spots: well inside the field, clear of the counter
-      const spots = mode === "side" ? [[0.76, 0.36], [0.3, 0.34], [0.64, 0.62]] : [[0.72, 0.38], [0.27, 0.32], [0.62, 0.58]];
+      // the pods that will fire sit at good spots: well inside the field, clear of the counter
+      // (with the intro, the first two sit side by side near the middle: the camera starts on them)
+      const spots = INTRO
+        ? (mode === "side" ? [[0.545, 0.53], [0.455, 0.49], [0.75, 0.66], [0.84, 0.58], [0.3, 0.66]] : [[0.56, 0.66], [0.44, 0.52], [0.28, 0.8], [0.8, 0.5], [0.7, 0.4]])
+        : (mode === "side" ? [[0.76, 0.36], [0.3, 0.34], [0.64, 0.64], [0.84, 0.58], [0.46, 0.46]] : [[0.72, 0.38], [0.27, 0.32], [0.62, 0.6], [0.8, 0.52], [0.42, 0.46]]);
       const fireAt = {};
       fires.forEach((F, j) => {
         const s = spots[j % spots.length], tx = lerp(x0, x1, s[0]), ty = lerp(y0, y1, s[1]);
@@ -824,29 +751,17 @@
         });
         if (bi >= 0) fireAt[bi] = j;
       });
-      // who gets a pod when there are fewer pods than theses (phones): every thesis a replayed headline
-      // wakes, every thesis written down, the hero set at the top of the file, then the rest
+      // theses for the rest, in a fixed shuffle
       const fireTi = {};
       fires.forEach((F) => { fireTi[F.ti] = 1; });
-      const prio = [], have = {};
-      const push = (i) => { if (!fireTi[i] && !have[i]) { have[i] = 1; prio.push(i); } };
-      tl.stops.forEach((s) => (s.woken || []).forEach(push));
-      adds.forEach((a) => push(a.ti));
-      for (let i = 0; i < Math.min(30, N); i++) push(i);
-      const rest = theses.map((_, i) => i).filter((i) => !have[i] && !fireTi[i]);
+      const order = theses.map((_, i) => i).filter((i) => !fireTi[i]);
       const r2 = seeded(4242);
-      for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(r2() * (i + 1)); const t = rest[i]; rest[i] = rest[j]; rest[j] = t; }
-      const order = prio.concat(rest);
-      // spread them over the free spots in a fixed shuffle, so the woken ones are everywhere
-      const free = pts.map((_, i) => i).filter((i) => fireAt[i] == null);
-      const r3 = seeded(777);
-      for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(r3() * (i + 1)); const t = free[i]; free[i] = free[j]; free[j] = t; }
-      const tiAt = {};
-      free.forEach((pi, k) => { tiAt[pi] = order[k % Math.max(1, order.length)]; });
+      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r2() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
       const sNear = clamp(Math.sqrt(area / count) * 1.12, 24, 50);
       S = (sNear * ZL[0]) / FL;
       AX = (8 * ZL[0]) / FL;
       AY = (5 * ZL[0]) / FL;
+      let oi = 0;
       pods = pts.map((p, i) => {
         let z;
         const fj = fireAt[i];
@@ -858,189 +773,280 @@
         }
         return {
           x: ((p.x - W / 2) * z) / FL, y: ((p.y - H / 2) * z) / FL, z, bx: p.x, by: p.y,
-          ti: fj != null ? fires[fj].ti : tiAt[i],
+          ti: fj != null ? fires[fj].ti : order[oi++ % Math.max(1, order.length)],
           fire: fj != null ? fires[fj] : null,
           w: PI2 / (3.1 + rnd() * 1.6), ph: rnd() * PI2,
           haze: lerp(1, 0.66, clamp((z - ZL[0]) / (ZL[ZL.length - 1] - ZL[0]), 0, 1)),
-          sx: 0, sy: 0, ss: 0, vis: false, a: 0, fg: false, delay: 0,
+          sx: 0, sy: 0, ss: 0, vis: false, a: 0,
         };
       });
-      // depth: a few big, soft pods right in front, at the left and right edges (ones no replayed
-      // headline wakes); the camera flies past them on the way in
-      const woke = {};
-      tl.stops.forEach((s) => (s.woken || []).forEach((i) => { woke[i] = 1; }));
-      // (just inside the edge feather, so they read as out-of-focus pods rather than a haze)
-      const edgeD = (p) => Math.abs(Math.min(p.bx, W - p.bx) - W * 0.07);
-      const fgc = pods.filter((p) => !p.fire && !woke[p.ti] && !addAt[p.ti] && p.by > topBand + 40 && p.by < U.top - 50).sort((a, b) => edgeD(a) - edgeD(b));
-      const fgN = mode === "side" ? 4 : 2, fgs = [];
-      for (const p of fgc) {
-        if (fgs.length >= fgN) break;
-        if (fgs.some((q) => Math.abs(q.by - p.by) < H * 0.22 && (q.bx < W / 2) === (p.bx < W / 2))) continue;
-        if (fgs.filter((q) => (q.bx < W / 2) === (p.bx < W / 2)).length >= fgN / 2) continue;
-        fgs.push(p);
-      }
-      fgs.forEach((p, k) => {
-        p.fg = true;
-        p.z = 1.15 + (k % 2) * 0.2;
-        p.x = ((p.bx - W / 2) * p.z) / FL;
-        p.y = ((p.by - H / 2) * p.z) / FL;
-        p.haze = 1;
-      });
-      // a thesis written down during the year drops in at its spot: the pods there move aside, so it lands in a gap
-      for (const q of pods) {
-        if (!q.fire || !addAt[q.ti]) continue;
-        const sq = (S * FL) / q.z;
-        for (const p of pods) {
-          if (p === q || p.fg) continue;
-          const dx = p.bx - q.bx, dy = p.by - q.by, d = Math.hypot(dx, dy) || 0.01, need = (sq + (S * FL) / p.z) * 0.6 + 6;
-          if (d >= need) continue;
-          p.bx = clamp(q.bx + (dx / d) * need, x0, x1);
-          p.by = clamp(q.by + (dy / d) * need, y0, y1);
-          p.x = ((p.bx - W / 2) * p.z) / FL;
-          p.y = ((p.by - H / 2) * p.z) / FL;
-        }
+      // the near pods that can wear a little "If ..." tag hold the most recognisable theses: the ones
+      // the replay's near misses point at first, then the hero set at the top of the data file
+      const yTop = topBand + 40, yBot = tkTop - 64;
+      const slots = pods.filter((p) => !p.fire && p.z < 3.9 && p.bx > W * 0.12 && p.bx < W * 0.88 && p.by > yTop && p.by < yBot &&
+        Math.hypot((p.bx - U.x) / 1.6, p.by - U.y) > U.w * 1.6 &&
+        // never under the page's heading, nor with a tag that could reach it
+        !kept({ x0: p.bx - tagMax() / 2 - 10, x1: p.bx + tagMax() / 2 + 10, y0: p.by - 90, y1: p.by + 30 }));
+      const want = [];
+      tl.stops.forEach((s) => { if (s.near != null && !fireTi[s.near] && want.indexOf(s.near) < 0) want.push(s.near); });
+      tl.stops.forEach((s) => { if (s.adds) s.adds.forEach((ti) => { if (!fireTi[ti] && want.indexOf(ti) < 0) want.push(ti); }); });
+      for (let i = 0; i < Math.min(30, N); i++) if (!fireTi[i] && want.indexOf(i) < 0) want.push(i);
+      const holder = new Map();
+      pods.forEach((p) => { if (!p.fire) holder.set(p.ti, p); });
+      let si = 0;
+      for (const ti of want) {
+        // a slot whose own thesis is not wanted, and where this thesis' tag fits
+        while (si < slots.length && want.indexOf(slots[si].ti) >= 0 && want.indexOf(slots[si].ti) < want.indexOf(ti)) si++;
+        if (si >= slots.length) break;
+        const slot = slots[si];
+        if (slot.ti === ti) { si++; continue; }
+        const h = holder.get(ti), old = slot.ti;
+        slot.ti = ti;
+        slot.tw = null;
+        holder.set(ti, slot);
+        if (h && h !== slot) { h.ti = old; h.tw = null; holder.set(old, h); }
+        si++;
       }
       pods.sort((a, b) => b.z - a.z || a.y - b.y);
       fires.forEach((F) => { F.pod = pods.find((p) => p.fire === F) || null; });
-      podFor = {};
-      pods.forEach((p) => { if (podFor[p.ti] == null) podFor[p.ti] = p; });
-      // the threads take a moment to reach the far pods
-      pods.forEach((p) => { p.delay = clamp(Math.hypot(p.bx - U.x, p.by - U.y) / Rmax, 0, 1) * 0.16; });
+      podOf = (ti) => pods.find((p) => p.ti === ti) || null;
+      const hero = (p) => p.ti < 30;
+      const fits = (p) => tagWidth(p) <= tagMax() * 2 - 30; // two lines at most
+      nearPods = slots.filter((p) => hero(p) && fits(p));
+      if (nearPods.length < 4) nearPods = slots.filter(fits);
+      nearPods.sort((a, b) => a.ti - b.ti);
     }
+    let podOf = () => null;
 
-    // ---- the labels on pods: which thesis it is, and what it wakes on ----
-    const tagMaxW = () => (mode === "side" ? 300 : Math.min(290, W - 20));
-    // (its second line is "wakes on …", or, on an agent that acts later, what it concluded: the wider decides)
-    function tagSize(ti, take, pill) {
-      if (pill) return { w: Math.ceil(textW("New", FONT(800, 13))) + 24, h: 26 };
-      const t = theses[ti], max = tagMaxW();
-      const w1 = tagChipW + textW(t.thesis, FONT(700, mode === "side" ? 13 : 12.5)), w2 = textW("wakes on " + watchOf(ti), FONT(500, 12));
-      const w3 = take ? textW(take, FONT(600, 13)) : 0;
-      const w = Math.min(max, Math.ceil(Math.max(w1, w2, w3)) + 24);
-      return { w, h: 13 + (w1 + 24 > max ? 2 : 1) * 16 + (w3 + 24 > max ? 2 : 1) * 17 };
-    }
-    // where a label may sit: over its pod, or under it, centred or shifted to one side
-    const PLACES = [{ dx: 0, below: false }, { dx: -0.36, below: false }, { dx: 0.36, below: false }, { dx: 0, below: true }, { dx: -0.36, below: true }, { dx: 0.36, below: true }];
-    function tagRect(p, sz, pl, grow) {
-      const size = ((S * FL) / p.z) * (grow || 1), x0 = clamp(p.bx - sz.w / 2 + pl.dx * sz.w, 10, W - 10 - sz.w);
-      const y0 = pl.below ? p.by + size * 0.56 + 9 : p.by - size * 0.56 - 9 - sz.h;
-      return { x0, x1: x0 + sz.w, y0, y1: y0 + sz.h };
-    }
-    function placeFor(p, sz, others, grow, s) {
-      for (const pl of PLACES) {
-        const r = tagRect(p, sz, pl, grow);
-        if (tagFits(r, p, s) && !others.some((q) => overlaps(q.r, r, 14))) return { pl, r };
-      }
-      return null;
-    }
-    // a label may cover nothing that matters: Ushko, the ticker, the counter, a pod that acted (or its badge).
-    // (Before it acts, an agent's pod is like any other, or not on the wall yet.)
-    function tagFits(r, self, st) {
-      // (a few pixels to spare at the top and bottom: the camera sways, and a label never flips once placed)
-      if (r.y0 < topBand + 14 || r.y1 > tkTop - 26) return false;
-      if (r.y1 > U.top - 10 && r.x1 > U.x - U.w * 0.85 && r.x0 < U.x + U.w * 0.85) return false;
-      for (const F of fires) {
-        const q = F.pod;
-        if (!q || q === self || (st && F.h != null && F.h > st.t0)) continue;
-        const s = (S * FL) / q.z;
-        if (q.bx + s * 0.8 > r.x0 - 6 && q.bx - s * 0.62 < r.x1 + 6 && q.by + s * 0.6 > r.y0 - 6 && q.by - s * 0.8 < r.y1 + 6) return false;
-      }
-      return true;
-    }
-    const overlaps = (a, b, m) => a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.y0 < b.y1 + m && a.y1 > b.y0 - m;
-    function pickTags(prev) {
-      const near = (p) => !p.fg && p.z < 4.3 && p.bx > 20 && p.bx < W - 20;
-      tl.stops.forEach((s, si) => {
-        s.tags = [];
-        if (prev && prev[si]) {
-          for (const g of prev[si]) {
-            const p = podFor[g.ti];
-            if (!p) continue;
-            const sz = g.isNew ? tagSize(g.ti, "", true) : tagSize(g.ti, g.take);
-            const f = placeFor(p, sz, s.kind === "start" ? s.tags : [], g.isNew ? 2.1 : 1, s);
-            s.tags.push({ p, r: f ? f.r : tagRect(p, sz, g.pl || PLACES[0], g.isNew ? 2.1 : 1), pl: f ? f.pl : g.pl, ti: g.ti, take: g.take, isNew: g.isNew });
-          }
-          return;
+    // ---- the intro: its words, measured once per layout ----
+    let bigFs = 40, bigBW = 600;
+    function measureIntro() {
+      if (!INTRO) return;
+      // big display type: as large as the widest line allows on one line (two on phones)
+      const side = mode === "side";
+      bigFs = side ? clamp(Math.min(W * 0.056, H * 0.095), 38, 84) : clamp(W * 0.098, 28, 44);
+      bigBW = Math.min(W - (side ? 64 : 24), 1240);
+      ibig.forEach((b, i) => {
+        // the punchline is the payoff: on phones it is set larger than the two lines before it
+        b.el.style.fontSize = (i === 2 && !side ? Math.min(bigFs * 1.2, (W - 24) / 5.2) : bigFs).toFixed(1) + "px";
+        b.el.style.width = bigBW + "px";
+        b.el.style.transform = "none";
+        const lr = b.el.getBoundingClientRect(), sr = b.span.getBoundingClientRect();
+        b.w = b.el.offsetWidth; b.h = b.el.offsetHeight;
+        b.sx = sr.left - lr.left; b.sy = sr.top - lr.top; b.sw = sr.width; b.sh = sr.height;
+        b.key = "";
+        // a line that wraps (phones) cannot shrink into its one-line place in the heading: as it steps
+        // back it turns into its one-line copy, set exactly as the heading's line is, which then only moves
+        const k = stackKids[i] && stackKids[i].__r, m = b.sm;
+        b.wrap = !!k && b.span.getClientRects().length > 1;
+        m.key = "";
+        if (k) {
+          m.el.style.fontSize = k.fs + "px";
+          m.el.style.letterSpacing = k.ls;
+          m.el.style.lineHeight = k.lh;
+          m.el.style.transform = "none";
+          const ml = m.el.getBoundingClientRect(), ms = m.span.getBoundingClientRect();
+          m.sx = ms.left - ml.left; m.sy = ms.top - ml.top; m.w = ms.width; m.h = ms.height;
         }
-        if (s.kind === "start") {
-          // two sleeping pods say what they hold: the recognisable ones from the top of the file first
-          const cands = pods.filter((p) => near(p) && !p.fire && !addAt[p.ti]).sort((a, b) => (a.ti < 30 ? 0 : 1) - (b.ti < 30 ? 0 : 1) || a.z - b.z || a.ti - b.ti);
-          for (const p of cands) {
-            if (s.tags.length >= 2) break;
-            const f = placeFor(p, tagSize(p.ti), s.tags, 1, s);
-            if (f) s.tags.push({ p, r: f.r, pl: f.pl, ti: p.ti });
-          }
-        } else if (s.kind === "noise" && !s.quiet) {
-          // one of the pods it wakes says which thesis it is: the next agent to act, else the nearest. (An earlier
-          // wake-up of a later one goes by as a plain headline.)
-          const arcP = s.arc && s.arc.pod;
-          const cands = s.woken.map((ti) => podFor[ti]).filter((p) => p && (p === arcP || (near(p) && !p.fire)));
-          cands.sort((a, b) => (a === arcP ? -1 : b === arcP ? 1 : a.z - b.z || hash(a.ti, s.t0 | 0) - hash(b.ti, s.t0 | 0)));
-          for (const p of cands) {
-            const take = p === arcP ? s.take : "";
-            const f = placeFor(p, tagSize(p.ti, take), [], 1, s);
-            if (f) { s.tags.push({ p, r: f.r, pl: f.pl, ti: p.ti, take }); break; }
-          }
-        } else if (s.kind === "add") {
-          // the pod that arrives says only "New" (the ticker says which thesis), clear of the pod at its biggest
-          const p = podFor[s.ti];
-          if (p) { const f = placeFor(p, tagSize(s.ti, "", true), [], 2.1, s); s.tags.push({ p, pl: f ? f.pl : PLACES[0], ti: s.ti, isNew: true }); }
-        }
+      });
+      itags.forEach((g) => {
+        // (a phone held sideways: narrower labels, so the two still sit side by side)
+        g.el.style.maxWidth = (side ? (short ? 230 : 340) : Math.min(300, W - 32)) + "px";
+        g.el.style.visibility = "visible";
+        g.w = g.el.offsetWidth; g.h = g.el.offsetHeight;
+        g.el.style.visibility = "hidden"; g.on = false;
       });
     }
 
+    // ---- the intro's camera ----
+    // The camera is a zoom Z (how many times bigger the two close-up pods look than in the whole field;
+    // both sit at depth ZT), an anchor X in the field, and the point S on screen where X is held. Up
+    // close and while it steps back to the pair, X and S stay put, so that step reads as a pull-back
+    // about one point, not a pan. As Z comes down to 1, S slides to where X sits in the whole field,
+    // so the camera lands exactly on the field the year then plays in.
+    function buildIntro() {
+      IC = null;
+      pods.forEach((p) => { p.ia = null; });
+      if (!INTRO) return;
+      const p1 = fires[0].pod, p2 = fires[1].pod;
+      if (!p1 || !p2) return;
+      const side = mode === "side";
+      const n0 = (S * FL) / ZT; // how big the two look in the whole field
+      // up close: the first pod about half the screen's height (a tall tablet: a third of its width),
+      // a third of a phone's width
+      const big = side ? clamp(Math.min(H * 0.5, W * 0.34), 120, 460) : clamp(W * 0.36, 100, 140);
+      const Z0 = Math.max(2, big / n0);
+      // the second step: both in frame, far enough apart for their labels to sit side by side
+      // (wide screens) or one above the other (phones)
+      const dx = Math.abs(p2.x - p1.x) * FL / ZT, dy = Math.abs(p2.y - p1.y) * FL / ZT;
+      const lw = Math.max(itags[0].w, itags[1].w), lh = Math.max(itags[0].h, itags[1].h);
+      // wide screens: both labels under their pods, side by side, if that keeps the pods a sensible
+      // size; if not, the upper pod wears its label above it (flip; never on a short screen, where
+      // there is no height for it). Phones: one above the other.
+      // A short screen (a phone held sideways): each label beside its pod, facing out, so the pair
+      // needs width, not height.
+      const beside = side && short;
+      let Zm = beside ? (W - 40 - 2 * (lw + 12)) / Math.max(1, dx + n0) : side ? (lw + 36) / Math.max(1, dx) : (lh + 56) / Math.max(1, dy - n0);
+      let flip = false;
+      if (side && !beside && !(n0 * Zm <= Math.min(140, H * 0.16))) { flip = true; Zm = Math.min(120, H * 0.14) / n0; }
+      if (!(Zm > 0)) Zm = 2.4;
+      // the first line of text sits above the pair; the pair and its labels fill the room under it,
+      // down to just above the line of small print (a short phone: the line goes up under the buttons)
+      const sh0 = ibig[0] ? ibig[0].sh : 0;
+      const cY1 = side ? H * 0.28 : H < 640 ? ctlB + 16 + sh0 / 2 : H * 0.25;
+      // all three lines end up a little above the middle, on the bluer sky ("Ushko does." included)
+      const cY2 = H * (side ? 0.36 : 0.4);
+      const T0 = cY1 + sh0 / 2 + (side ? 28 : 22), B0 = H - (side ? 24 : 20);
+      let a, b;
+      if (beside) {
+        Zm = clamp(Math.min(Zm, (B0 - T0) / Math.max(1, dy + n0 * 0.875), (B0 - T0 - lh) / Math.max(1, dy)), 1.4, Z0 * 0.62);
+        a = b = (Zm * dy) / 2 + Math.max(Zm * n0 * 0.875, lh) / 2;
+      } else {
+        const room = (B0 - T0 - (flip ? 24 + 2 * lh : 12 + lh)) / (dy + n0 * 0.875);
+        Zm = Math.min(clamp(Zm, 1.9, Z0 * 0.62), Math.max(1.4, room));
+        a = (Zm * dy) / 2 + (Zm * n0 * 0.875) / 2 + (flip ? 12 + lh : 0);
+        b = (Zm * dy) / 2 + (Zm * n0 * 0.875) / 2 + 12 + lh;
+      }
+      // the pair with its labels, centred in that room
+      const Pm = { x: W / 2, y: clamp((T0 + B0) / 2 + (a - b) / 2, T0 + a, B0 - b) };
+      const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+      const k0 = (FL * Z0) / ZT, km = (FL * Zm) / ZT; // screen pixels per field unit, up close and on the pair
+      // up close, the first pod sits part of the way to where it will be in the pair's framing
+      const f1 = { x: Pm.x + km * (p1.x - mx), y: Pm.y + km * (p1.y - my) };
+      // (beside: the first pod and its label, together, centred)
+      const r1 = p1.x > p2.x;
+      const Pc = beside ? { x: W / 2 + (r1 ? -1 : 1) * (lw + 12) / 2, y: H * 0.5 } : { x: lerp(W / 2, f1.x, side ? 0.6 : 0.5), y: lerp(H * (side ? 0.45 : 0.42), f1.y, side ? 0.25 : 0.3) };
+      // the one field point that is in the same place on screen in both framings
+      const X = { x: (Pm.x - Pc.x + k0 * p1.x - km * mx) / (k0 - km), y: (Pm.y - Pc.y + k0 * p1.y - km * my) / (k0 - km) };
+      IC = {
+        p1, p2, lz0: Math.log(Z0), lzm: Math.log(Zm), cY1, cY2, flip, upper: p2.y < p1.y ? 1 : 0, beside, right: r1 ? 0 : 1,
+        X, S: { x: Pc.x + k0 * (X.x - p1.x), y: Pc.y + k0 * (X.y - p1.y) },
+        pod2: IB.pod2, tag2: IB.pod2 + IB.tag2d,
+      };
+      const at = (p, tt) => { const c = introCam(tt, 0, 0), k = FL / (p.z - c.cz); return { x: W / 2 + (p.x - c.cx) * k, y: H / 2 + (p.y - c.cy) * k, s: S * k }; };
+      // the second pod pops in as soon as it is well inside the frame (not off the edge, where its pop would be missed)
+      for (let tt = IB.pod2; tt < IB.out1B; tt += 0.02) {
+        const q = at(p2, tt), r = q.s * 0.6;
+        IC.pod2 = tt;
+        if (q.x - r > W * 0.05 && q.x + r < W * 0.95 && q.y - r > ctlB && q.y + r < H - 12) break;
+      }
+      IC.tag2 = IC.pod2 + IB.tag2d;
+      // when each pod pops in: the two close-up pods on cue; the rest in a wave out from them, a few at
+      // first, then more and more; and never while the camera is still so close that it would loom
+      const cz = [];
+      for (let k = 0; k <= 160; k++) { const tt = (k / 160) * IB.end; cz.push([tt, introCam(tt, 0, 0).cz]); }
+      const okAt = (z) => { for (const c of cz) if (z - c[1] >= 1.45) return c[0]; return IB.out2B; };
+      const bx = (p1.bx + p2.bx) / 2, by = (p1.by + p2.by) / 2;
+      const rest = pods.filter((p) => p !== p1 && p !== p2 && !addAt[p.ti] && p.amb == null);
+      // nearest first; the big soft pods right in front come with the fast tail, never first
+      const rank = (p) => Math.hypot(p.bx - bx, (p.by - by) * 1.2) * (p.z < 3.45 ? 2.4 : 1);
+      rest.sort((a, b) => rank(a) - rank(b));
+      // and none pops in on top of the two theses' labels while they show
+      const labelsAt = (tt) => [p1, p2].map((p, i) => {
+        const q = at(p, tt), g = itags[i], r = itagAt(i, q.x, q.y, q.s);
+        return { x0: r.x - 14, x1: r.x + g.w + 14, y0: r.y - 14, y1: r.y + g.h + 14 };
+      });
+      rest.forEach((p, r) => {
+        const x = (r + 0.5) / rest.length;
+        let ia = Math.max(IB.crowdA + (IB.crowdB - IB.crowdA) * Math.pow(x, 0.42) + (hash(r, 7) - 0.5) * 0.12, okAt(p.z));
+        if (ia < IB.tagsOff + 0.45) {
+          const q = at(p, ia), h = q.s * 0.6;
+          if (labelsAt(ia).some((L) => q.x + h > L.x0 && q.x - h < L.x1 && q.y + h > L.y0 && q.y - h < L.y1)) ia = IB.tagsOff + 0.45 + hash(r, 11) * 0.3;
+        }
+        p.ia = ia;
+      });
+      p1.ia = IB.pod1;
+      p2.ia = IC.pod2;
+    }
+    // where the intro's camera is at a moment (swx, swy: the field's slow sway, which it lands on)
+    function introCam(time, swx, swy) {
+      const a = inOut(env(IB.out1A, IB.out1B, time)), b = inOut(env(IB.out2A, IB.out2B, time));
+      // up close it creeps in a little, so the first frame breathes; on the pair it drifts back a little
+      const lzA = IC.lz0 - 0.035 * (1 - smooth(env(IB.pod1, IB.out1A, time)));
+      const lzB = IC.lzm + 0.07 * (1 - env(IB.out1B, IB.out2A, time));
+      const lz = lerp(lerp(lzA, lzB, a), 0, b);
+      const D = ZT / Math.exp(lz);
+      // where the anchor sits in the whole field: the camera slides there as the zoom runs out
+      const nx = W / 2 + ((IC.X.x - swx) * FL) / ZT, ny = H / 2 + ((IC.X.y - swy) * FL) / ZT;
+      const w = clamp(lz / IC.lzm, 0, 1);
+      const px = lerp(nx, IC.S.x, w), py = lerp(ny, IC.S.y, w);
+      return { cx: IC.X.x - ((px - W / 2) * D) / FL, cy: IC.X.y - ((py - H / 2) * D) / FL, cz: ZT - D, w };
+    }
+
     // ---- state ----
-    let t = 0, last = 0, raf = 0, userPaused = false, onScreen = true, tabHidden = !!document.hidden, still = false, stillF = null, lastDraw = 0, busy = true;
-    let hov = null, tipFor = null, tipW = 0, tipH = 0, countKey = "", dateKey = "", stampKey = null;
+    let t = 0, last = 0, raf = 0, userPaused = false, onScreen = true, tabHidden = !!document.hidden, still = false, stillF = null;
+    let hov = null, tipFor = null, tipW = 0, tipH = 0, countKey = "", dateKey = "", hotKey = null, tkFor = null, nameHidden = null;
+    let tickKey = "", mastKey = "", skipKey = "";
     const par = { x: 0, y: 0, tx: 0, ty: 0 };
     const mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const inIntro = (time) => INTRO > 0 && !still && time < INTRO;
 
     // ---- drawing one moment ----
+    // time counts from the page load: the intro runs from 0 to INTRO, then the year loops
     function render(time) {
       if (!ready || !fin(time, S, W, H, FL) || W <= 0 || H <= 0) return;
       const L = tl.L;
-      const tau = ((time % L) + L) % L;
-      const si = tl.stopAt(tau), stop = tl.stops[si], sAge = tau - stop.t0;
-      const A = stop.kind === "fire" && stop.F.pod && stop.F.P1 ? stop.F : null;
-      const u = A ? sAge : 0;
-      const FU = stop.kind === "follow" && stop.F.pod && stop.F.PC ? stop.F : null;
-      const atEnd = stop.kind === "end";
+      const intro = inIntro(time) && !!IC;
+      const rt = time - INTRO; // the year's own clock
+      let tau = intro ? 0 : ((rt % L) + L) % L;
+      const si = tl.stopAt(tau), stop = tl.stops[si];
+      const day = tl.dayAt(tau);
+      let A = null, u = 0;
+      if (!intro && stop.kind === "fire" && stop.F.pod && stop.F.P1) { A = stop.F; u = still ? STILL_U : tau - A.h; }
+      const T = A ? A.pod : null;
+      const e = A && !still ? inOut(env(B.zoomA, B.zoomB, u)) * (1 - inOut(env(B.backA, B.backB, u))) : 0;
+      const atEnd = !intro && stop.kind === "end";
       const reset = env(L - RESET, L - 0.05, tau);
+      const sAge = tau - stop.t0;
+      const FU = !intro && stop.kind === "follow" ? stop.F : null;
 
-      // the camera: a slow sway (and a little of the pointer), a flight into the pod that acts, or a
-      // push toward the one whose thesis came true
-      let T = null, P1 = null, Wt = 0, e = 0;
-      if (A) { T = A.pod; P1 = A.P1; Wt = A.Wt; e = still ? 1 : inOut(env(B.zoom[0], B.zoom[1], u)) * (1 - inOut(env(A.beats.backA, A.beats.backB, u))); }
-      else if (FU) { T = FU.pod; P1 = FU.PC; Wt = FU.Wc; e = still ? 1 : inOut(env(FB.cam[0], FB.cam[1], sAge)) * (1 - inOut(env(FB.out[0], FB.out[1], sAge))); }
-      busy = !!((A && ((u > B.zoom[0] - 0.1 && u < B.card[1] + 0.6) || (u > A.beats.fold - 0.1 && u < A.beats.backB + 0.1))) || (FU && (sAge < FB.stamp[1] + 0.1 || sAge > FB.out[0] - 0.1)));
+      // the camera: a slow sway (and a little of the pointer), or a dive into the one pod, or the intro
       const swx = AX * (Math.sin((time * PI2) / 26) + 0.9 * par.x), swy = AY * (Math.sin((time * PI2) / 33 + 1.3) + 0.9 * par.y);
-      let cx = swx, cy = swy, cz = 0;
-      if (T && e > 0) {
-        const D0 = T.z, D1 = (S * FL) / Wt;
+      let cx = swx, cy = swy, cz = 0, iw = 0;
+      if (intro) {
+        const c = introCam(time, swx, swy);
+        cx = c.cx; cy = c.cy; cz = c.cz; iw = c.w;
+      } else if (T && e > 0) {
+        const D0 = T.z, D1 = (S * FL) / A.Wt;
         const p0x = W / 2 + ((T.x - swx) * FL) / D0, p0y = H / 2 + ((T.y - swy) * FL) / D0;
         const D = Math.exp(lerp(Math.log(D0), Math.log(D1), e));
-        const px = lerp(p0x, P1.x, e), py = lerp(p0y, P1.y, e);
+        const px = lerp(p0x, A.P1.x, e), py = lerp(p0y, A.P1.y, e);
         cx = T.x - ((px - W / 2) * D) / FL;
         cy = T.y - ((py - H / 2) * D) / FL;
         cz = T.z - D;
       }
-      const focus = T && e > 0 ? lerp(4.6, T.z - cz, e) : 4.6;
-      // the follow-up's stamp reads against the sky: the pods right behind its words fade out
-      const clr = FU && FU.stampBox ? (still ? 1 : smooth(env(FB.stamp[0] - 0.35, FB.stamp[1], sAge)) * (1 - smooth(env(FB.out[0], FB.out[0] + 0.3, sAge)))) : 0;
-      const sb = clr > 0 ? FU.stampBox : null;
-      const ap = lerp(0.07, 0.21, e);
+      const focus = intro ? lerp(4.6, ZT - cz, iw) : T && e > 0 ? lerp(4.6, T.z - cz, e) : 4.6;
+      const ap = still ? 0 : intro ? lerp(0.07, 0.16, iw) : lerp(0.07, 0.2, e);
 
-      // who is reading right now: the pods this headline woke (they open their eyes as its thread
-      // reaches them, and, but for the one that acts, close them again)
-      const wk = new Map();
-      if (!still && (stop.kind === "noise" || stop.kind === "fire" || stop.kind === "follow")) {
-        for (const ti of stop.woken) {
-          const p = podFor[ti];
-          if (!p) continue;
-          let r = smooth(env(B.open[0] + p.delay, B.open[1] + p.delay, sAge));
-          if (p !== T) r *= 1 - smooth(env(B.shut[0], B.shut[1], sAge));
-          if (r > 0.004) wk.set(p, r);
-        }
+      // the shimmer rings and Ushko's glances come from the headlines (in the intro: from "Ushko does.")
+      const rings = [];
+      let gulp = 0, down = 0, up = 0;
+      if (intro) {
+        const a = time - IB.l3;
+        if (a >= 0 && a < RING * 1.3) rings.push({ r: out3(a / (RING * 1.3)) * Rmax, a: 1 - a / (RING * 1.3), fire: false });
+        gulp = Math.max(bump(IB.ushko + 0.25, IB.ushko + 0.6, time), bump(IB.l3 - 0.05, IB.l3 + 0.3, time));
+      }
+      for (let k = Math.max(0, si - 1); k <= si && !intro; k++) {
+        const s = tl.stops[k];
+        if (s.kind === "end" || still) continue;
+        const a = tau - s.t0;
+        if (a >= 0 && a < RING) rings.push({ r: out3(a / RING) * Rmax, a: (1 - a / RING) * (s.kind === "fire" ? 1 : 0.85), fire: s.kind === "fire" });
+        gulp = Math.max(gulp, bump(-0.05, 0.3, a));
+        if (s.kind !== "fire") { down = Math.max(down, bump(0, 0.55, a)); up = Math.max(up, bump(0.45, 1.2, a)); }
+        else down = Math.max(down, bump(0, 0.3, a));
+      }
+
+      // the little tags on near pods (decided first, so their pods can glow), and the one forced tag
+      // of a near miss, a new thesis, or a follow-up
+      const tagOn = still || intro ? [] : activeTags(tau);
+      let forced = null;
+      if (intro) forced = null;
+      else if (!still && stop.kind === "noise" && stop.adds) {
+        const p = podOf(stop.adds[0]);
+        if (p) forced = { p, kind: "add", a: env(0.95, 1.25, sAge) * (1 - env(stop.len - 0.3, stop.len - 0.05, sAge)) };
+      } else if (!still && stop.kind === "noise" && stop.near != null) {
+        const p = podOf(stop.near);
+        if (p) forced = { p, kind: "near", a: env(0.25, 0.5, sAge) * (1 - env(stop.len - 0.3, stop.len - 0.05, sAge)) };
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1048,101 +1054,154 @@
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
 
-      // a thesis written down today: its pod arrives about twice its size, and the pods around it step aside
-      // while it does (layout() keeps a gap at its spot, so at its own size it lands on no other pod)
-      let room = null;
-      if (stop.kind === "add" && !still) {
-        const q = podFor[stop.ti], dz = q ? q.z - cz : 0;
-        if (q && dz >= 0.18) {
-          const k = FL / dz, bob = Math.sin(time * q.w + q.ph) * S * 0.05;
-          const settle = smooth(env(stop.len - 0.5, stop.len - 0.05, sAge));
-          room = { p: q, x: W / 2 + (q.x - cx) * k, y: H / 2 + (q.y + bob - cy) * k, s: S * k * lerp(0.6 + 1.3 * backOut(env(0.2, 0.62, sAge)), 1, settle), f: 1 - settle };
-        }
+      // ring lines, faint, behind the pods
+      for (const r of rings) {
+        // (it thins out before it reaches the far corners, where it would read as a stray line)
+        ctx.globalAlpha = r.a * (r.fire ? 0.55 : 0.3) * (1 - e) * (1 - smooth(env(0.45, 0.85, r.r / Rmax)));
+        ctx.strokeStyle = r.fire ? "#ff5468" : "#ffffff";
+        ctx.lineWidth = r.fire ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(U.x, U.y, r.r, 0, PI2);
+        ctx.stroke();
       }
+      ctx.globalAlpha = 1;
+
+      // where the woken pod is drawn: in the field, or (reduced motion) where the dive would land
+      let Tscr = null;
+      const awake = A && u > B.wake - 0.12;
+      const stillPos = still && A ? { x: A.P1.x, y: A.P1.y, s: A.Wt * (mode === "side" ? 0.8 : 1), a: 1 } : null;
+
+      // the intro's two theses: once their labels go, their pods keep a faint ring and glow, so the eye can
+      // follow them into the crowd (they are the first two to wake); it fades as the lines fly to their corner
+      const keepA = intro ? smooth(env(IB.tagsOff, IB.tagsOff + 0.5, time)) * (1 - smooth(env(IB.flyA, INTRO, time))) : 0;
 
       // the field, far to near
-      let Tscr = null, arr = null;
       const late = [];
       for (let i = 0; i < pods.length; i++) {
         const p = pods[i];
         p.vis = false;
+        p.on = false;
         const isT = p === T;
-        // a thesis written down during the year is not on the wall before then; on its day it arrives
-        const ad = addAt[p.ti];
-        const arriving = !!ad && !still && stop === ad;
-        const fill = !ad || still ? 1 : tau < ad.t0 ? 0 : arriving ? 1 : 1 - reset;
-        const dz = p.z - cz;
-        if (dz < 0.18) continue;
-        const k = FL / dz;
-        const bob = still || isT ? 0 : Math.sin(time * p.w + p.ph) * S * 0.05;
-        let sx = W / 2 + (p.x - cx) * k, sy = H / 2 + (p.y + bob - cy) * k;
-        const size = S * k;
-        if (room && p !== room.p && !p.fg && room.f > 0) {
-          const dx = sx - room.x, dy = sy - room.y, d = Math.hypot(dx, dy) || 0.01, need = (room.s + size) * 0.6 + 6;
-          if (d < need) { sx += (dx / d) * (need - d) * room.f; sy += (dy / d) * (need - d) * room.f; }
+        // the intro: each pod pops in from nothing at its own moment (and the two close-up pods glow as they do)
+        let pop = 1, popA = 1, flash = 0;
+        if (intro) {
+          if (p.ia == null || time < p.ia) continue;
+          pop = backOut(env(p.ia, p.ia + 0.45, time));
+          popA = smooth(env(p.ia, p.ia + 0.14, time));
+          flash = (1 - env(p.ia, p.ia + 0.7, time)) * (p.fire ? 1 : 0.7);
         }
+        // a thesis written down later in the year is not on the wall yet; on its day its pod drops in
+        let drop = 0, addA = 1;
+        const ad = addAt[p.ti];
+        const a0 = ad ? ad.t0 + 0.5 : p.amb != null ? p.amb : null;
+        if (a0 != null) {
+          if (tau < a0 || tau >= L - RESET * 0.5) continue;
+          const q = env(a0, a0 + 0.55, tau);
+          drop = (1 - backOut(q)) * -46;
+          addA = smooth(env(a0, a0 + 0.2, tau));
+        }
+        const dz = p.z - cz;
+        // (the intro's two pods are the ones the camera starts on: no near fade for them, however close)
+        const mine = intro && (p === IC.p1 || p === IC.p2);
+        if (dz < (mine ? 0.02 : 0.18)) continue;
+        const k = FL / dz;
+        const bob = isT && awake ? 0 : Math.sin(time * p.w + p.ph) * S * 0.05;
+        const sx = W / 2 + (p.x - cx) * k, sy = H / 2 + (p.y + bob - cy) * k + drop, size = S * k;
         p.sx = sx; p.sy = sy; p.ss = size;
         if (!fin(sx, sy, size) || sx < -size * 1.5 || sx > W + size * 1.5 || sy < -size * 1.5 || sy > H + size * 1.5) continue;
-        // near ones grow and fly past the edges as the camera goes in, fading just before they pass
-        let a = p.haze * smooth(env(0.22, 0.7, dz)) * (p.fg ? 0.78 : 1) * fill;
-        if (sb && !isT) {
-          const d = Math.hypot(Math.max(sb.x - sx, 0, sx - sb.x - sb.w), Math.max(sb.y - sy, 0, sy - sb.y - sb.h)) - size * 0.6;
-          if (d < 36) a *= 1 - 0.92 * clr * (1 - smooth(clamp(d / 36, 0, 1)));
-        }
-        if (a < 0.02) { p.vis = false; continue; }
+        let a = (mine ? lerp(p.haze, 1, iw) : p.haze * smooth(env(0.18, 0.75, dz))) * addA * popA;
+        if (T && !isT && p.z < T.z) a *= 1 - smooth(env(0.08, 0.5, e));
+        if (stillPos && (isT || Math.hypot(sx - stillPos.x, sy - stillPos.y) < stillPos.s * 0.95)) continue;
+        if (a < 0.02) continue;
         let bf = ap * Math.abs(1 - dz / focus);
-        if (!isT) bf += e * 0.05;
-        if (p.fg) bf = Math.max(bf, 0.12);
+        if (!isT) bf += e * 0.06;
         p.a = a;
-        p.vis = e < 0.05 && a > 0.3 && !arriving && !still;
-        if (isT) { Tscr = { x: sx, y: sy, s: size, a }; continue; }
-        if (arriving) { arr = { p, sx, sy, size, a }; continue; }
+        p.vis = !intro && e < 0.05 && a > 0.3;
+        p.on = true;
+
+        // the shimmer passing over it, or the glow of a tag
+        let sh = 0;
+        if (rings.length) {
+          const d = Math.hypot(sx - U.x, sy - U.y);
+          for (const r of rings) { const q = (d - r.r) / 42; sh += r.a * Math.exp(-q * q); }
+        }
+        for (const g of tagOn) if (g.p === p) sh = Math.max(sh, 0.55 * g.a);
+        if (forced && forced.p === p) sh = Math.max(sh, 0.7 * forced.a);
+        sh = Math.max(sh, flash);
+        if (keepA > 0 && (p === IC.p1 || p === IC.p2)) sh = Math.max(sh, 0.4 * keepA);
+        if (sh > 0.02) {
+          const gs = size * 2.1;
+          ctx.globalAlpha = Math.min(0.85, sh * 0.75) * a;
+          ctx.drawImage(glow("w"), sx - gs / 2, sy - gs / 2, gs, gs);
+        }
+
+        // the pod that is waking is drawn on top of everything; the ones that already fired, on top of the crowd
+        if (isT && awake) { Tscr = { x: sx, y: sy, s: size, a }; continue; }
         const F = p.fire;
-        const done = F && F !== A && F.h != null && tau >= F.h + F.beats.badge - 0.01 ? 1 - reset : 0;
+        const done = F && F !== A && tau >= F.h + B.badge - 0.01 ? 1 - reset : 0;
         if (done > 0) { late.push({ F, p, sx, sy, size, bf, a, done }); continue; }
-        const r = wk.get(p) || 0;
-        if (r > 0) {
-          const d = p.delay, hop = -Math.sin(Math.PI * env(B.open[0] + d, B.open[0] + d + 0.5, sAge)) * size * 0.14;
-          const gs = size * 2;
-          ctx.globalAlpha = 0.5 * r * a;
-          ctx.drawImage(glow("ok"), sx - gs / 2, sy + hop - gs / 2, gs, gs);
-          blit("sleep", sx, sy + hop, size, bf, a * (1 - r));
-          blit("read", sx, sy + hop, size, bf, a * r);
-        } else blit("sleep", sx, sy, size, bf, a);
+        if (intro) {
+          // it grows out of nothing, a little past its size, and settles; up close it is drawn as vectors, crisp
+          const ps = size * pop;
+          if (ps * dpr > 150 && bf < 0.035) { ctx.globalAlpha = a; drawPod(ctx, sx, sy, ps, PAL.sleep.top, PAL.sleep.bot, 0, 0, 0, true); }
+          else blit("sleep", sx, sy, ps, bf, a);
+          continue;
+        }
+        blit("sleep", sx, sy, size, bf, a);
+        if (isT) Tscr = { x: sx, y: sy, s: size, a };
       }
-      // the pods that already acted: amber with a check, or grey with a cross. While the camera is in they step back
-      // with the rest of the field, and fade out of the band under the counter and the Pause button.
       for (const q of late) {
         if (q.done < 1) blit("sleep", q.sx, q.sy, q.size, q.bf, q.a);
+        const gs = q.size * 2.4;
+        const pulse = FU === q.F ? bump(0.15, 1.4, sAge) : 0;
         if (q.F.ok) {
-          const gs = q.size * 2.4;
-          ctx.globalAlpha = 0.55 * q.done * q.a * (1 - e);
-          ctx.drawImage(glow("ok"), q.sx - gs / 2, q.sy - gs / 2, gs, gs);
+          ctx.globalAlpha = Math.min(1, 0.55 + 0.45 * pulse) * q.done * q.a * (1 - e);
+          ctx.drawImage(glow("ok"), q.sx - gs * (1 + pulse * 0.4) / 2, q.sy - gs * (1 + pulse * 0.4) / 2, gs * (1 + pulse * 0.4), gs * (1 + pulse * 0.4));
         }
-        const top = smooth(clamp((q.sy - q.size * 0.5 - topBand) / 30, 0, 1)), full = Math.max(q.a, 0.92);
-        const pa = lerp(full, q.a * top, e);
-        blit(q.F.ok ? "ok" : "no", q.sx, q.sy, q.size, q.bf, pa * q.done);
-        // (its badge fades with it, so no lone check is left in the band as the camera leaves)
-        if (q.bf < 0.1) drawBadge(q.sx, q.sy, q.size, q.F.ok, q.done * (1 - e) * (pa / full), 1);
+        blit(q.F.ok ? "ok" : "no", q.sx, q.sy - pulse * q.size * 0.25, q.size, q.bf, Math.max(q.a, 0.92) * q.done);
+        if (q.bf < 0.1) drawBadge(q.sx, q.sy - pulse * q.size * 0.25, q.size, q.F.ok, q.done * (1 - e), 1 + pulse * 0.3);
+        // what happened next: the pod that acted the night before pulses as the news lands
+        if (FU === q.F) {
+          for (const off of [0.1, 0.55, 1.0]) {
+            const r = env(off, off + 1.1, sAge);
+            if (r <= 0 || r >= 1) continue;
+            ctx.globalAlpha = (1 - r) * 0.9;
+            ctx.strokeStyle = "#ffb04f";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(q.sx, q.sy, q.size * (0.7 + r * 1.5), 0, PI2);
+            ctx.stroke();
+          }
+        }
       }
-      // a thesis written down today: its pod arrives in front of the others
-      if (arr) drawArrival(arr.p, arr.sx, arr.sy, arr.size, sAge, stop.len, arr.a);
+      if (stillPos) Tscr = stillPos;
+      if (keepA > 0.01) {
+        for (const p of [IC.p1, IC.p2]) {
+          if (!p.on || !(p.ss > 0)) continue;
+          // (Ushko's shimmer brightens the ring as it passes)
+          let sh = 0;
+          for (const r of rings) { const q = (Math.hypot(p.sx - U.x, p.sy - U.y) - r.r) / 42; sh += r.a * Math.exp(-q * q); }
+          ctx.globalAlpha = keepA * clamp(0.6 + sh * 0.4, 0, 1) * Math.min(1, p.a * 1.1);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, Math.max(p.ss * 0.8, 13), 0, PI2);
+          ctx.stroke();
+        }
+      }
       ctx.globalAlpha = 1;
-
-      // Ushko's threads: out to exactly the pods it woke
-      if (wk.size) {
-        const fadeT = 1 - smooth(env(B.shut[0] - 0.2, B.shut[0] + 0.1, sAge));
-        if (fadeT > 0) for (const [p, r] of wk) if (p !== T || !A) drawThread(p, sAge, fadeT * (1 - e));
-      }
 
       // a few drifting "z"s over sleeping pods
       if (e < 0.3 && !still) {
         const za = 1 - e / 0.3;
         ctx.textAlign = "center";
-        for (let k = 0; k < 6; k++) {
-          const P = 2.9, ph = (time + (k * P) / 6) / P, cyc = Math.floor(ph), x = ph - cyc;
-          const p = pods[Math.floor(hash(k, cyc) * pods.length)];
-          if (!p || p.fire || p.fg || addAt[p.ti] || wk.has(p) || p.ss < 17 || p.sx < 40 || p.sx > W - 40 || p.sy < topBand + 30 || p.sy > tkTop - 30) continue;
+        for (let k = 0; k < 7; k++) {
+          const P = 2.9, ph = (time + (k * P) / 7) / P, cyc = Math.floor(ph), x = ph - cyc;
+          // (the intro's two close-up pods snore first)
+          const mine = intro && k < 2 && time < IB.out2A + 0.6;
+          const p = mine ? fires[k].pod : pods[Math.floor(hash(k, cyc) * pods.length)];
+          if (!p || !p.on || (p.fire && !mine) || p.ss < 17 || p.sx < 40 || p.sx > W - 40 || p.sy < topBand + 30 || p.sy > tkTop - 30 || tagOn.some((g) => g.p === p) || (forced && forced.p === p)) continue;
+          if (kept({ x0: p.sx, x1: p.sx + p.ss, y0: p.sy - p.ss, y1: p.sy })) continue;
           const fs = 8 + p.ss * 0.2;
           ctx.globalAlpha = za * Math.sin(Math.PI * x) * 0.9 * p.haze;
           ctx.fillStyle = "#ffffff";
@@ -1162,43 +1221,40 @@
         ctx.globalAlpha = 1;
       }
 
-      // while the camera is in, the field steps back: a dusk over it, deeper behind the follow-up's stamp.
-      // An ellipse that fades to nothing 60 px inside every edge, so it can never show the box's outline.
+      // while the camera is in, the field steps back a little: a soft dusk in the middle, none at the edges
       if (e > 0.01) {
-        const m = 60, cx = W / 2;
-        const cy = FU && FU.stampBox ? clamp((FU.stampBox.y + FU.chipBox.y + FU.chipBox.h) / 2, m + 40, H - m - 40) : (topBand + tkTop) / 2;
-        const ry = Math.max(40, Math.min(cy - m, H - m - cy)), rx = Math.max(40, W / 2 - m);
-        const c = FU ? "46,38,140" : "58,52,150", k = FU ? 1 : 0.5;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(rx / ry, 1);
-        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
-        g.addColorStop(0, `rgba(${c},${0.62 * k})`);
-        g.addColorStop(0.5, `rgba(${c},${0.46 * k})`);
-        g.addColorStop(0.8, `rgba(${c},${0.18 * k})`);
-        g.addColorStop(1, `rgba(${c},0)`);
+        const R = Math.hypot(W, H) * 0.55;
+        const g = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, R);
+        g.addColorStop(0, "rgba(58,52,150,.26)");
+        g.addColorStop(0.6, "rgba(58,52,150,.14)");
+        g.addColorStop(1, "rgba(58,52,150,0)");
         ctx.globalAlpha = e;
         ctx.fillStyle = g;
-        ctx.fillRect(-ry, -ry, ry * 2, ry * 2);
-        ctx.restore();
+        ctx.fillRect(0, 0, W, H);
         ctx.globalAlpha = 1;
       }
 
       // the woken pod's own light, under the feather so it can never meet the edge of the box
-      if (A && Tscr) drawShine(Tscr, u, A, e);
-      if (FU && Tscr) drawShine(Tscr, 0, null, e);
+      if (A && Tscr && (awake || still)) drawShine(Tscr, u, A, still ? 1 : e);
 
-      // the field fades into the sky at every edge, so no pod is cut by the box
-      feather();
+      // the words over the field (the intro's big lines, or the heading in its corner): the field
+      // clears softly behind them, so they always read
+      // (and behind the little thesis tags, so no pod shows through one while it fades in or out)
+      const clear = renderWords(time, A, u).concat(renderTags(tagOn), renderForced(forced) || []);
+      for (const r of clear) carve(r);
 
-      // the end of the year: the pods that acted, ringed so the eye finds them
+      // the field fades into the sky at every edge, so no pod is cut by the box (in the intro, the
+      // bottom edge only rises to the ticker as the camera pulls out: up close there is no ticker yet)
+      feather(intro ? smooth(env(IB.out2A, IB.out2B, time)) : 1);
+
+      // the end of the year: the pods that woke, ringed so the eye finds them
       if (atEnd) {
         const k = env(tl.E.t0, tl.E.t0 + 0.4, tau) * (1 - reset);
         for (const F of fires) {
           const p = F.pod;
           if (!p || !p.ss) continue;
           const ph = ((tau - tl.E.t0) * 1.1 + F.j * 0.33) % 1;
-          ctx.globalAlpha = still ? 0 : k * (1 - ph) * 0.95;
+          ctx.globalAlpha = k * (1 - ph) * 0.95;
           ctx.strokeStyle = F.ok ? "#ffb04f" : "#ff5468";
           ctx.lineWidth = 2.5;
           ctx.beginPath();
@@ -1210,22 +1266,22 @@
         ctx.globalAlpha = 1;
       }
 
-      // the beam from Ushko to the pod that acts (on phones it runs behind the card)
+      // the beam from Ushko to the one pod
       if (A && Tscr && fin(Tscr.x, Tscr.y, Tscr.s)) {
-        const prog = still ? 1 : out3(env(B.beam[0], B.beam[1], u));
-        const fade = still ? (A.rej ? 0 : 1) : A.rej ? 1 - env(B.grey, B.grey + 0.5, u) : 1 - env(A.beats.fold, A.beats.fold + 0.35, u);
-        Tscr.ds = targetLook(Tscr.s, u, A, e).size;
-        if (prog > 0 && fade > 0) drawBeam(Tscr, prog, fade, e);
+        const prog = still ? 1 : out3(env(B.beamA, B.beamB, u));
+        let fade = still ? 1 : A.rej ? 1 - env(B.grey, B.grey + 0.5, u) : 1 - env(B.foldA, B.foldA + 0.35, u);
+        if (mode === "stack") fade *= still ? 0 : 1 - env(B.cardA, B.cardB, u); // on phones the card covers its path
+        if (prog > 0 && fade > 0) drawBeam(Tscr, prog, fade, still ? 1 : e);
       }
 
-      // the pod that acts, drawn crisp on top of everything; and its badge as the camera leaves
-      if (A && Tscr && fin(Tscr.x, Tscr.y, Tscr.s)) {
-        Tscr.ds = drawTarget(Tscr.x, Tscr.y, Tscr.s, u, A, Tscr.a, e);
-        if (!still && u >= A.beats.badge - 0.05) {
-          const x = env(A.beats.badge, A.beats.badge + 0.35, u);
+      // the woken pod, and its badge as the camera arrives back out
+      if (A && Tscr && (awake || still) && fin(Tscr.x, Tscr.y, Tscr.s)) {
+        Tscr.ds = drawTarget(Tscr.x, Tscr.y, Tscr.s, u, A, Tscr.a, still ? 1 : e);
+        if (!still && u >= B.badge - 0.05) {
+          const x = env(B.badge, B.badge + 0.35, u);
           drawBadge(Tscr.x, Tscr.y, Tscr.ds || Tscr.s, A.ok, x, 0.4 + 0.6 * backOut(x));
           for (const off of [0, 0.45]) {
-            const q = env(A.beats.badge + off, A.beats.badge + off + 1.1, u);
+            const q = env(B.badge + off, B.badge + off + 1.1, u);
             if (q <= 0 || q >= 1) continue;
             ctx.globalAlpha = (1 - q) * 0.9;
             ctx.strokeStyle = A.ok ? "#ffb04f" : "#ff5468";
@@ -1237,49 +1293,41 @@
           ctx.globalAlpha = 1;
         }
       }
-      // the follow-up: the pod whose thesis came true wakes again, hops, and rings
-      if (FU && Tscr && fin(Tscr.x, Tscr.y, Tscr.s)) Tscr.ds = drawCameTrue(Tscr, FU, sAge);
 
-      // Ushko, always in frame, seated on the ticker; it listens as each headline lands
-      const listens = !still && (stop.kind === "noise" || stop.kind === "fire" || stop.kind === "follow" || stop.kind === "add");
-      // before the first headline it is already listening: slow rings, one in flight on the very first frame
-      const waits = !still && stop.kind === "start";
-      if (listens || waits) {
-        for (const off of [0, 0.22]) {
-          const q = waits ? (((sAge + 0.4 + off * 2) % 1.25) / 1.25) : env(off, off + 0.85, sAge);
-          if (q <= 0 || q >= 1) continue;
-          ctx.globalAlpha = (1 - q) * 0.75;
-          ctx.strokeStyle = "#ff5468";
-          ctx.lineWidth = 2.2;
-          roundRect(ctx, U.x - U.w * (0.5 + q * 0.5), U.y - U.h * (0.5 + q * 0.5), U.w * (1 + q), U.h * (1 + q), U.w * (0.31 + q * 0.3));
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      }
-      let gulp = 0, down = 0, up = 0;
-      if (listens) {
-        gulp = bump(-0.05, 0.3, sAge);
-        down = bump(0, 0.4, sAge);
-        up = stop.kind === "noise" ? bump(0.3, 1.0, sAge) : 0;
-      }
+      // Ushko, always in frame, seated on the ticker
       let lx = 0, ly = -0.35, eyes = 1;
       lx = lerp(lx, -0.45, down); ly = lerp(ly, 0.95, down);
       ly = lerp(ly, -0.95, up);
-      const newP = stop.kind === "add" ? podFor[stop.ti] : null;
-      const look = Tscr ? { x: Tscr.x, y: Tscr.y, k: 1 } : newP && newP.ss ? { x: newP.sx, y: newP.sy, k: bump(0.2, stop.len - 0.1, sAge) } : null;
-      if (look) {
-        const dx = look.x - U.x, dy = look.y - U.y, dl = Math.hypot(dx, dy) || 1;
-        const k = A ? (still ? 1 : smooth(env(B.lock, B.lock + 0.2, u)) * (1 - smooth(env(A.beats.backB - 0.2, A.beats.backB + 0.2, u)))) : FU ? (still ? 1 : smooth(env(0.2, 0.5, sAge))) : smooth(clamp(look.k * 1.6, 0, 1));
+      const look = A && Tscr ? Tscr : forced && forced.a > 0.2 ? { x: forced.p.sx, y: forced.p.sy, k: forced.a } : FU && FU.pod && FU.pod.ss ? { x: FU.pod.sx, y: FU.pod.sy, k: bump(0.1, stop.len - 0.2, sAge) } : null;
+      if (A && Tscr && (u > B.lock || still) && u < B.backB + 0.2) {
+        const dx = Tscr.x - U.x, dy = Tscr.y - U.y, dl = Math.hypot(dx, dy) || 1;
+        const lock = still ? 1 : smooth(env(B.lock, B.lock + 0.2, u)) * (1 - smooth(env(B.backB - 0.2, B.backB + 0.2, u)));
+        lx = lerp(lx, dx / dl, lock);
+        ly = lerp(ly, dy / dl, lock);
+      } else if (!A && look) {
+        // a near miss or a new thesis: Ushko looks over at that one pod
+        const dx = look.x - U.x, dy = look.y - U.y, dl = Math.hypot(dx, dy) || 1, k = smooth(clamp(look.k * 1.6, 0, 1));
         lx = lerp(lx, dx / dl, k);
         ly = lerp(ly, dy / dl, k);
       } else if (!still) {
         const bl = (time + 1.3) % 4.3;
         if (bl < 0.14) eyes = 0.32 + Math.abs(bl - 0.07) * 9;
       }
-      const heat = A ? (still ? 0.6 : bump(-0.1, B.zoom[1], u)) : FU ? 0.5 * bump(0, 2, sAge) : 0;
+      // the intro: Ushko pops up on the ticker, looks out over the field, then up at "Ushko does."
+      let us = 1, ua = 1;
+      if (intro) {
+        us = backOut(env(IB.ushko, IB.ushko + 0.5, time));
+        ua = smooth(env(IB.ushko, IB.ushko + 0.12, time));
+        const p1 = fires[0].pod;
+        const k1 = smooth(env(IB.ushko + 0.35, IB.ushko + 0.6, time)) * (1 - smooth(env(IB.l3 - 0.2, IB.l3 + 0.1, time)));
+        if (p1 && p1.on) { const dx = p1.sx - U.x, dy = p1.sy - U.y, dl = Math.hypot(dx, dy) || 1; lx = lerp(lx, dx / dl, k1); ly = lerp(ly, dy / dl, k1); }
+        const k2 = smooth(env(IB.l3 - 0.1, IB.l3 + 0.15, time)) * (1 - smooth(env(IB.flyA + 0.3, IB.end, time)));
+        if (wordsAt) { const dx = wordsAt.x - U.x, dy = wordsAt.y - U.y, dl = Math.hypot(dx, dy) || 1; lx = lerp(lx, dx / dl, k2); ly = lerp(ly, dy / dl, k2); }
+      }
+      const heat = A ? (still ? 0.6 : bump(-0.1, B.zoomB, u)) : intro ? bump(IB.ushko, IB.ushko + 0.9, time) + bump(IB.l3, IB.l3 + 1.2, time) : 0;
       const gr = Math.min(U.w * 1.2, U.x - 2, W - U.x - 2);
-      if (gr > 4 && fin(U.x, U.y)) {
-        ctx.globalAlpha = clamp(0.32 + heat * 0.45 + gulp * 0.3, 0, 1);
+      if (gr > 4 && fin(U.x, U.y) && ua > 0.01) {
+        ctx.globalAlpha = clamp(0.32 + heat * 0.45 + gulp * 0.25, 0, 1) * ua;
         const g = ctx.createRadialGradient(U.x, U.y, 0, U.x, U.y, gr);
         g.addColorStop(0, "rgba(255,84,104,.7)");
         g.addColorStop(0.6, "rgba(255,84,104,.22)");
@@ -1291,47 +1339,225 @@
         ctx.globalAlpha = 1;
       }
       const sq = gulp * 0.06;
-      ctx.save();
-      ctx.translate(U.x, U.y + U.h / 2);
-      ctx.scale(1 + sq, 1 - sq);
-      drawPod(ctx, 0, -U.h / 2, U.w, PAL.ushko.top, PAL.ushko.bot, eyes, lx, ly, false, 1.08);
-      ctx.restore();
+      if (us > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = ua;
+        ctx.translate(U.x, U.y + U.h / 2);
+        ctx.scale((1 + sq) * us, (1 - sq) * us);
+        drawPod(ctx, 0, -U.h / 2, U.w, PAL.ushko.top, PAL.ushko.bot, eyes, lx, ly, false, 1.08);
+        ctx.restore();
+      }
 
       // ---- the words on top ----
-      renderTicker(time, tau, si, stop, A);
-      let acted = 0;
-      for (const F of fires) if (F.h != null && tau >= F.h + B.verdict) acted++;
-      const nNow = countAt(tau), ck = acted + ":" + nNow;
+      renderTicker(rt, tau, si, stop, day, A, u, intro ? time : null);
+      let woke = 0;
+      for (const F of fires) if (F.h != null && tau >= F.h + B.wake) woke++;
+      const present = presentAt(tau);
+      const ck = atEnd ? "end" : woke + "/" + present;
       if (ck !== countKey) {
         countKey = ck;
-        // (woken pods are not acting: until an agent acts, none has)
-        countTxt.innerHTML = `<b>${fmt(nNow)}</b> theses · ${acted ? acted + " acted" : "none acted yet"}`;
-        tog(countEl, "is-woke", acted > 0);
+        countTxt.innerHTML = `<b>${atEnd ? fmtN : fmt(present)}</b> theses · ` + (atEnd ? `${fires.length} woke in ${year}` : woke ? `${woke} woke` : "asleep");
+        countEl.classList.toggle("is-woke", atEnd ? fires.length > 0 : woke > 0);
       }
-      // the counter swells a little when it changes: a verdict is in, or a new thesis has landed
-      const cb = still ? 0 : A ? bump(B.verdict, B.verdict + 0.5, u) : stop.kind === "add" ? bump(ADD_LAND, ADD_LAND + 0.5, sAge) : 0;
-      sty(countEl, "transform", cb > 0.001 ? `scale(${(1 + 0.08 * cb).toFixed(3)})` : "");
-      renderCard(A, u);
-      renderTags(stop, sAge);
-      renderChips(atEnd ? env(tl.E.t0 + 0.2, tl.E.t0 + 0.6, tau) * (1 - reset) : 0);
-      renderClimax(FU, sAge, Tscr);
+      let cb = A && !still ? bump(B.wake, B.wake + 0.5, u) : 0;
+      for (const k in addAt) cb = Math.max(cb, bump(addAt[k].t0 + 0.75, addAt[k].t0 + 1.3, tau));
+      for (const g of amb) cb = Math.max(cb, bump(g.s0 + 0.3, g.s0 + 0.85, tau));
+      countEl.style.transform = cb > 0.001 ? `scale(${(1 + 0.08 * cb).toFixed(3)})` : "";
+      const cardVis = A ? renderCard(A, u) : (renderCard(null, 0), 0);
+      renderPipe(A, u, tau, cardVis);
+      renderChips(atEnd ? env(tl.E.t0 + 0.2, tl.E.t0 + 0.6, tau) * (1 - reset) : FU ? env(0.4, 0.8, sAge) * (1 - env(stop.len - 0.3, stop.len - 0.02, sAge)) : 0, atEnd ? null : FU);
+      renderITags(time, intro);
       if (hov && (!hov.vis || e >= 0.05)) setTip(null, true);
       else if (hov) placeTip();
-      if (info) info.textContent = `t ${time.toFixed(2)} · τ ${tau.toFixed(2)} / ${L.toFixed(1)} · ${stop.kind} ${si} · fires ${fires.map((F) => F.h.toFixed(2)).join(", ")}${fires.some((F) => F.fh != null) ? " · follow " + fires.filter((F) => F.fh != null).map((F) => F.fh.toFixed(2)).join(", ") : ""} · end ${tl.E.t0.toFixed(2)} · ${W}×${H} · ${pods.length} pods · ${tl.stops.filter((s) => s.kind === "noise").map((s) => dayLabel(s.day)).join(", ")}${FILTER ? "" : " · no filter"}`;
+      // the intro's button: "Skip intro" while it plays, "Replay intro" after
+      if (skipBtn) {
+        const sk = still ? "none" : intro ? "skip" : "replay";
+        if (sk !== skipKey) {
+          skipKey = sk;
+          skipBtn.hidden = sk === "none";
+          // (after the intro a quiet link; on phones just its icon, so it keeps its name for screen readers and a tooltip)
+          skipBtn.innerHTML = sk === "skip" ? "Skip intro" : ICON.replay + "<span>Replay intro</span>";
+          skipBtn.classList.toggle("is-replay", sk === "replay");
+          if (sk === "replay") { skipBtn.setAttribute("aria-label", "Replay intro"); skipBtn.title = "Replay intro"; }
+          else { skipBtn.removeAttribute("aria-label"); skipBtn.removeAttribute("title"); }
+        }
+      }
+      if (info) info.textContent = `${INTRO ? (intro ? "intro " : "year ") + "t " + time.toFixed(2) + (IC ? " (pod 2 at " + IC.pod2.toFixed(2) + ")" : "") + " · " : ""}t ${rt.toFixed(2)} · τ ${tau.toFixed(2)} / ${L.toFixed(1)} · fires ${fires.map((F) => F.h.toFixed(2)).join(", ")} · end ${tl.E.t0.toFixed(2)} · ${W}×${H} · ${pods.length} pods · ${tl.stops.filter((s) => s.kind === "noise").length} headlines${FILTER ? "" : " · no filter"}`;
     }
 
-    function feather() {
+    // ---- the words: the intro's three big lines, then the page's heading in its corner ----
+    // Each line comes in big and centred (it rises as it fades in); when the next one arrives the
+    // earlier ones step back, smaller, above it. At the end all three shrink into the page's heading
+    // and land on its lines, which take over in that frame. Returns the rectangles the field clears behind.
+    let wordsAt = null;
+    function renderWords(time, A, u) {
+      const out = [];
+      wordsAt = null;
+      // a screen too short for a card under the heading and its count chip: the chip steps aside while the
+      // card is open (yield 1), and on one too short for any card beside or under it, the heading too (2)
+      const yf = A && A.yield ? (still ? 1 : smooth(env(B.zoomA - 0.4, B.zoomA + 0.1, u)) * (1 - smooth(env(B.foldB, B.backB - 0.3, u)))) : 0;
+      const yh = A && A.yield === 2 ? yf : 0;
+      const pad = (r, a) => ({ x0: r.x0 - 30, y0: r.y0 - 22, x1: r.x1 + 40, y1: r.y1 + 22, a, blur: 30 });
+      if (!INTRO || still || time >= INTRO || !ibig.length) {
+        hideBig();
+        // (right after the intro, the count chip fades in under the heading the lines just landed in)
+        const chip = INTRO && !still ? smooth(env(INTRO, INTRO + IB.chip, time)) : 1;
+        setMast([1 - yh, 1 - yh, 1 - yh], chip * (1 - yf));
+        if (mast && yh < 0.99) out.push(pad(mast, 1 - yh));
+        return out;
+      }
+      const cX = W / 2;
+      const cY = IC ? lerp(IC.cY1, IC.cY2, smooth(env(IB.out2A, IB.out2B, time))) : H * 0.4;
+      const st = ibig.map((b, i) => {
+        const occ = smooth(env(IL[i], IL[i] + IN, time));
+        const a = out3(env(IL[i], IL[i] + IN, time));
+        const back = i < 2 ? smooth(env(IL[i + 1], IL[i + 1] + 0.6, time)) : 0;
+        const s = lerp(1, BACK, back);
+        // (a wrapping line turns into its one-line copy as it steps back)
+        const sw = b.wrap ? smooth(env(0.15, 0.85, back)) : 0;
+        // one after the other, never both at once: the big line is gone before its copy shows
+        const swO = b.wrap ? smooth(env(0.1, 0.45, back)) : 0, swM = b.wrap ? smooth(env(0.55, 0.9, back)) : 0;
+        // the amber punchline comes in at full strength almost at once (amber half-faded over blue looks muddy);
+        // its rise and growth still take the whole way in
+        const ao = i === 2 ? smooth(env(IL[i], IL[i] + 0.14, time)) : a;
+        return { b, occ, a, ao, back, s, sw, swO, swM, hh: lerp(b.sh * s, b.sm.h || 0, sw) };
+      });
+      const gap = bigFs * 0.2;
+      let Hb = 0;
+      st.forEach((q, i) => { Hb += q.occ * (q.hh + (i ? gap : 0)); });
+      let y = cY - Hb / 2;
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, bA = 0;
+      const box = (x0, y0, x1, y1, o) => { if (o > 0.01) { bx0 = Math.min(bx0, x0); by0 = Math.min(by0, y0); bx1 = Math.max(bx1, x1); by1 = Math.max(by1, y1); bA = Math.max(bA, o); } };
+      st.forEach((q, i) => {
+        const b = q.b, m = b.sm;
+        if (i) y += gap * q.occ;
+        // where it sits in the stack (it rises a little as it fades in)
+        const rise = (1 - q.a) * bigFs * 0.45;
+        let s = q.s;
+        let ex = cX - (b.sx + b.sw / 2) * s;
+        let ey = y + (q.hh - b.sh * s) / 2 - b.sy * s + rise;
+        let mx = cX - m.w / 2 - m.sx, my = y + (q.hh - m.h) / 2 - m.sy + rise;
+        y += q.hh * q.occ;
+        // its flight into the corner: all three land together at the end of the intro, exactly where the
+        // heading's lines are, and the heading takes over from them in that one frame (so the words are
+        // never on screen twice). A big line shrinks to the heading's width as it goes; a one-line copy
+        // already is the heading's line, and only moves.
+        const fl = inOut(env(IB.flyA + i * 0.07, INTRO, time));
+        let o = q.ao * lerp(1, 0.9, q.back * (1 - fl));
+        let om = o * q.swM;
+        o *= 1 - q.swO;
+        const k = stackKids[i] && stackKids[i].__r;
+        if (k && fl > 0) {
+          const ts = k.w / Math.max(1, b.sw);
+          ex = lerp(ex, k.x - b.sx * ts, fl);
+          ey = lerp(ey, k.y + k.h / 2 - (b.sy + b.sh / 2) * ts, fl);
+          s = Math.exp(lerp(Math.log(s), Math.log(ts), fl));
+          mx = lerp(mx, k.x - m.sx, fl);
+          my = lerp(my, k.y - m.sy, fl);
+        } else if (fl > 0) { o *= 1 - smooth(fl); om *= 1 - smooth(fl); }
+        const key = ex.toFixed(1) + "," + ey.toFixed(1) + "," + s.toFixed(4) + "," + o.toFixed(3);
+        if (key !== b.key) {
+          b.key = key;
+          b.el.style.visibility = o > 0.01 ? "visible" : "hidden";
+          b.el.style.opacity = o.toFixed(3);
+          b.el.style.transform = `translate(${ex.toFixed(1)}px, ${ey.toFixed(1)}px) scale(${s.toFixed(4)})`;
+        }
+        const mk = mx.toFixed(1) + "," + my.toFixed(1) + "," + om.toFixed(3);
+        if (mk !== m.key) {
+          m.key = mk;
+          m.el.style.visibility = om > 0.01 ? "visible" : "hidden";
+          m.el.style.opacity = om.toFixed(3);
+          m.el.style.transform = `translate(${mx.toFixed(1)}px, ${my.toFixed(1)}px)`;
+        }
+        box(ex + b.sx * s, ey + b.sy * s, ex + (b.sx + b.sw) * s, ey + (b.sy + b.sh) * s, o);
+        box(mx + m.sx, my + m.sy, mx + m.sx + m.w, my + m.sy + m.h, om);
+      });
+      wordsAt = { x: cX, y: cY };
+      if (bA > 0.01) out.push({ x0: bx0 - bigFs * 0.5, y0: by0 - bigFs * 0.3, x1: bx1 + bigFs * 0.5, y1: by1 + bigFs * 0.3, a: bA, blur: Math.max(30, bigFs * 0.7) });
+      // (the heading stays hidden until the lines land, the count chip until after that; the corner
+      // clears as the lines set off for it)
+      setMast([0, 0, 0], 0);
+      if (mast) { const c = smooth(env(IB.flyA, IB.flyA + 0.4, time)); if (c > 0.01) out.push(pad(mast, c)); }
+      return out;
+    }
+    function hideBig() {
+      ibig.forEach((b) => {
+        if (b.key !== "off") { b.key = "off"; b.el.style.visibility = "hidden"; b.el.style.opacity = "0"; }
+        if (b.sm.key !== "off") { b.sm.key = "off"; b.sm.el.style.visibility = "hidden"; b.sm.el.style.opacity = "0"; }
+      });
+    }
+    function setMast(o, chip) {
+      const key = o.map((x) => x.toFixed(3)).join(",") + "/" + chip.toFixed(3);
+      if (key === mastKey) return;
+      mastKey = key;
+      stackKids.forEach((k, i) => { k.style.opacity = o[i] >= 0.999 ? "" : o[i].toFixed(3); });
+      countEl.style.opacity = chip >= 0.999 ? "" : chip.toFixed(3);
+      countEl.style.visibility = chip <= 0.01 ? "hidden" : "";
+    }
+    // clear the field softly behind a rectangle: a blurred shape cut out of what is drawn so far
+    // (its shadow does the cutting, so no canvas filter is needed)
+    function carve(r) {
+      if (!(r.a > 0.01) || !fin(r.x0, r.y0, r.x1, r.y1)) return;
+      const off = 20000;
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.globalAlpha = clamp(r.a, 0, 1);
+      ctx.shadowColor = "#000";
+      ctx.shadowBlur = (r.blur || 34) * dpr;
+      ctx.shadowOffsetX = off * dpr;
+      ctx.fillStyle = "#000";
+      roundRect(ctx, r.x0 - off, r.y0, r.x1 - r.x0, r.y1 - r.y0, Math.min(40, (r.y1 - r.y0) / 2));
+      ctx.fill();
+      ctx.restore();
+    }
+    // the intro's two theses, each under its pod
+    function renderITags(time, intro) {
+      itags.forEach((g, i) => {
+        const p = fires[i] && fires[i].pod;
+        const t0 = i ? (IC ? IC.tag2 : IB.pod2 + IB.tag2d) : IB.tag1;
+        const a = intro && p && p.on ? smooth(env(t0, t0 + 0.4, time)) * (1 - smooth(env(IB.tagsOff, IB.tagsOff + 0.45, time))) : 0;
+        if (a <= 0.01) { if (g.on) { g.on = false; g.el.style.visibility = "hidden"; g.el.style.opacity = "0"; } return; }
+        if (!g.on) { g.on = true; g.el.style.visibility = "visible"; }
+        const r = itagAt(i, p.sx, p.sy, p.ss);
+        if (r.side !== g.below) { g.below = r.side; g.el.classList.toggle("is-above", r.side === "above"); g.el.classList.toggle("is-l", r.side === "l"); g.el.classList.toggle("is-r", r.side === "r"); }
+        g.el.style.setProperty("--w-tx", clamp(p.sx - r.x, 18, g.w - 18).toFixed(1) + "px");
+        g.el.style.opacity = a.toFixed(3);
+        g.el.style.transform = `translate(${r.x.toFixed(1)}px, ${(r.y + (1 - a) * 10).toFixed(1)}px)`;
+      });
+    }
+    // where an intro label sits for its pod (at sx, sy, size ss): under it; above it, for the upper pod
+    // when the two labels would meet (flip); or beside it, facing out, on a short screen (beside)
+    function itagAt(i, sx, sy, ss) {
+      const g = itags[i];
+      if (IC && IC.beside) {
+        const right = i === IC.right;
+        return { x: clamp(right ? sx + ss * 0.5 + 12 : sx - ss * 0.5 - 12 - g.w, 12, W - 12 - g.w), y: sy - g.h / 2, side: right ? "r" : "l" };
+      }
+      const above = !!(IC && IC.flip && IC.upper === i);
+      return { x: clamp(sx - g.w / 2, 12, W - 12 - g.w), y: above ? sy - ss * 0.5 - 12 - g.h : sy + ss * 0.5 + 12, side: above ? "above" : "" };
+    }
+
+    function feather(fk) {
       ctx.globalCompositeOperation = "destination-out";
       const sw = clamp(W * 0.07, 26, 54);
       edge(0, 0, sw, 0, 0, 0, sw, H);
       edge(W, 0, W - sw, 0, W - sw, 0, sw, H);
-      edge(0, 0, 0, 40, 0, 0, W, 40);
+      // (full screen: the field thins out under the header row, so the wordmark and the buttons read)
+      if (full) {
+        const tf = ctlB + 34, g = ctx.createLinearGradient(0, 0, 0, tf);
+        g.addColorStop(0, "rgba(0,0,0,1)");
+        g.addColorStop((ctlB * 0.6) / tf, "rgba(0,0,0,.92)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, tf);
+      } else edge(0, 0, 0, 40, 0, 0, W, 40);
       // the bottom: the field sinks into the light behind Ushko and the ticker
-      const g = ctx.createLinearGradient(0, tkTop - 46, 0, tkTop + 6);
+      const f0 = lerp(H - 30, tkTop - 46, fk), f1 = lerp(H, tkTop + 6, fk);
+      const g = ctx.createLinearGradient(0, f0, 0, f1);
       g.addColorStop(0, "rgba(0,0,0,0)");
       g.addColorStop(1, "rgba(0,0,0,1)");
       ctx.fillStyle = g;
-      ctx.fillRect(0, tkTop - 46, W, H - tkTop + 46);
+      ctx.fillRect(0, f0, W, H - f0);
       ctx.globalCompositeOperation = "source-over";
     }
     function edge(x0, y0, x1, y1, rx, ry, rw, rh) {
@@ -1343,7 +1569,7 @@
     }
 
     function blit(state, sx, sy, size, bf, a) {
-      if (!fin(sx, sy, size) || size <= 0 || a <= 0.004) return;
+      if (!fin(sx, sy, size) || size <= 0) return;
       const dev = size * dpr;
       let li = 0, bd = 1e9;
       for (let i = 0; i < LEVELS.length; i++) { const d = Math.abs(LEVELS[i] - bf); if (d < bd) { bd = d; li = i; } }
@@ -1353,57 +1579,6 @@
       const sp = sprite(state, tier, li), k = size / sp.B;
       ctx.globalAlpha = a;
       ctx.drawImage(sp.c, sx - sp.cx * k, sy - sp.cy * k, sp.c.width * k, sp.c.height * k);
-    }
-
-    // a thesis written down: its pod arrives on the wall about twice its size, in amber rings, looks at
-    // Ushko as its agent subscribes, then falls asleep and settles into its place
-    function drawArrival(p, sx, sy, size, age, len, a) {
-      const k = env(0.2, 0.62, age), settle = smooth(env(len - 0.5, len - 0.05, age));
-      const s = size * lerp(0.6 + 1.3 * backOut(k), 1, settle);
-      p.ds = s;
-      if (k <= 0) return;
-      for (const off of [0.25, 0.75, 1.25]) {
-        const q = env(off, off + 1.0, age);
-        if (q <= 0 || q >= 1) continue;
-        ctx.globalAlpha = (1 - q) * 0.95 * a;
-        ctx.strokeStyle = "#ffb04f";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(sx, sy, s * (0.62 + q * 1.3), 0, PI2);
-        ctx.stroke();
-      }
-      const gs = s * 2.4;
-      ctx.globalAlpha = 0.75 * smooth(k) * (1 - 0.7 * settle) * a;
-      ctx.drawImage(glow("ok"), sx - gs / 2, sy - gs / 2, gs, gs);
-      const eyes = 1 - smooth(env(len - 0.75, len - 0.4, age));
-      const ux = U.x - sx, uy = U.y - sy, ul = Math.hypot(ux, uy) || 1;
-      ctx.globalAlpha = a * smooth(k);
-      drawPod(ctx, sx, sy, s, PAL.sleep.top, PAL.sleep.bot, eyes, ux / ul, uy / ul, true);
-      ctx.globalAlpha = 1;
-    }
-
-    // a thin coral thread from Ushko's head out to a pod it woke
-    function drawThread(p, sAge, fade) {
-      if (!p.ss || fade <= 0.01) return;
-      const g = out3(env(0.02, B.open[0] + p.delay + 0.16, sAge));
-      if (g <= 0) return;
-      const x0 = U.x, y0 = U.top + 6, x1 = p.sx, y1 = p.sy + p.ss * 0.3;
-      const dx = x1 - x0, dy = y1 - y0, dl = Math.hypot(dx, dy) || 1;
-      const bend = Math.min(60, dl * 0.16) * (dx > 0 ? -1 : 1);
-      const qx = x0 + dx / 2 + (dy / dl) * bend, qy = y0 + dy / 2 - (dx / dl) * bend * 0.4;
-      const n = 18, m = Math.max(1, Math.round(n * g));
-      ctx.beginPath();
-      for (let i = 0; i <= m; i++) {
-        const s = i / n, a = (1 - s) * (1 - s), b = 2 * (1 - s) * s, c = s * s;
-        const x = a * x0 + b * qx + c * x1, y = a * y0 + b * qy + c * y1;
-        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-      }
-      ctx.globalAlpha = 0.45 * fade;
-      ctx.strokeStyle = "#ff5468";
-      ctx.lineWidth = 1.3;
-      ctx.lineCap = "round";
-      ctx.stroke();
-      ctx.globalAlpha = 1;
     }
 
     function drawBadge(sx, sy, size, ok, a, sc) {
@@ -1432,22 +1607,22 @@
       ctx.restore();
     }
 
-    // how the pod that acts looks at moment u: colour, eyes, size, hop
+    // how the woken pod looks at moment u: colour, eyes, size, hop
     function targetLook(size0, u, F, e) {
-      const wk = still ? 1 : smooth(env(B.open[0], B.open[1] + 0.1, u));
+      const wk = still ? 1 : smooth(env(B.wake, B.wake + 0.3, u));
       // a filled order: it settles amber as the camera leaves; a rejected one falls back asleep, grey, while we watch
-      const fade = still ? (F.rej ? 1 : 0) : F.ok ? smooth(env(F.beats.backB - 0.75, F.beats.backB - 0.05, u)) : smooth(env(B.grey, B.grey + 0.6, u));
+      const fade = still ? (F.rej ? 1 : 0) : F.ok ? smooth(env(B.backB - 0.75, B.backB - 0.05, u)) : smooth(env(B.grey, B.grey + 0.6, u));
       // in the crowd it swells a little so the eye finds it; up close it is exactly its framed size
       const size = still ? size0 : size0 * (1 + 0.6 * wk * (1 - e) * (1 - fade));
-      // it hops as the others go back to sleep: this one stays awake
-      const dy = still ? 0 : -Math.sin(Math.PI * env(B.wake - 0.05, B.wake + 0.5, u)) * size * 0.42;
+      let dy = still ? 0 : -Math.sin(Math.PI * env(B.wake + 0.05, B.wake + 0.6, u)) * size * 0.42;
+      if (!still) for (const k of B.ticks) dy -= bump(k, k + 0.3, u) * size * 0.05 * (1 - fade);
       return { wk, fade, size, dy };
     }
     // its light, drawn before the feather and never wider than its distance to the nearest edge
     function drawShine(T, u, F, e) {
       if (!fin(T.x, T.y, T.s)) return;
-      const lk = F ? targetLook(T.s, u, F, e) : { wk: 1, fade: 0, size: T.s * (1 + 0.5 * e), dy: 0 };
-      const shine = lk.wk * (1 - lk.fade) * (F ? 1 : e);
+      const lk = targetLook(T.s, u, F, e);
+      const shine = lk.wk * (1 - lk.fade);
       if (shine <= 0.01) return;
       const cy = T.y + lk.dy;
       const r = Math.min(lk.size * 1.5, T.x, W - T.x, cy + 20, tkTop + 30 - cy);
@@ -1464,7 +1639,7 @@
       ctx.globalAlpha = 1;
     }
 
-    // the one pod that acts, drawn as vectors so it stays crisp however close the camera gets
+    // the one pod that fired, drawn as vectors so it stays crisp however close the camera gets
     function drawTarget(sx, sy, size0, u, F, a, e) {
       const { wk, fade, size, dy } = targetLook(size0, u, F, e);
       let top = mixc(PAL.sleep.top, PAL.awake.top, wk), bot = mixc(PAL.sleep.bot, PAL.awake.bot, wk), eyes = wk;
@@ -1482,10 +1657,10 @@
         ctx.stroke();
       }
       // it looks at Ushko when it wakes, then reads its own card
-      const toCard = still ? 1 : smooth(env(B.card[0], B.card[1], u));
+      const toCard = still ? 1 : smooth(env(B.cardA, B.cardB, u));
       const ux = U.x - sx, uy = U.y - sy, ul = Math.hypot(ux, uy) || 1;
       const lx = lerp(ux / ul, mode === "side" ? 0.95 : 0, toCard), ly = lerp(uy / ul, mode === "side" ? 0.05 : 0.95, toCard);
-      ctx.globalAlpha = Math.max(a, e);
+      ctx.globalAlpha = a;
       drawPod(ctx, sx, sy + dy, size, top, bot, eyes, lx, ly, true);
       // a rejected pod: back to sleep, a "z" or two drifting up beside it, never over the counter
       if (!still && F.rej && e > 0.3) {
@@ -1504,33 +1679,6 @@
           ctx.fillText("z", zx, zy);
         }
       }
-      ctx.globalAlpha = 1;
-      return size;
-    }
-
-    // the follow-up: the pod that acted wakes again (eyes open), hops, and rings in amber
-    function drawCameTrue(T, F, sAge) {
-      const hop = still ? 0 : -Math.sin(Math.PI * env(FB.hop[0], FB.hop[1], sAge)) * T.s * 0.32;
-      const size = T.s * (1 + (still ? 0 : 0.12 * bump(FB.hop[0], FB.hop[1], sAge)));
-      const open = still ? 1 : smooth(env(B.open[0], B.open[1], sAge));
-      if (!still) {
-        for (const off of [0.15, 0.6, 1.05, 1.6]) {
-          const q = env(off, off + 1.2, sAge);
-          if (q <= 0 || q >= 1) continue;
-          ctx.globalAlpha = (1 - q) * 0.9;
-          ctx.strokeStyle = "#ffb04f";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(T.x, T.y, size * (0.66 + q * 1.4), 0, PI2);
-          ctx.stroke();
-        }
-      }
-      const gs = size * 2.6;
-      ctx.globalAlpha = 0.8;
-      ctx.drawImage(glow("ok"), T.x - gs / 2, T.y + hop - gs / 2, gs, gs);
-      ctx.globalAlpha = 1;
-      drawPod(ctx, T.x, T.y + hop, size, PAL.awake.top, PAL.awake.bot, open, 0, -0.6, true);
-      drawBadge(T.x, T.y + hop, size, F.ok, 1, 1);
       ctx.globalAlpha = 1;
       return size;
     }
@@ -1575,245 +1723,388 @@
       ctx.restore();
     }
 
-    // ---- the ticker: the date, the headline, and what happened ----
-    function setLine(ln, key, s, inP, outP, v) {
-      if (!s || !s.lt) { sty(ln.el, "opacity", "0"); ln.key = null; return; }
-      if (v && s.lt.subV) key += ":v";
+    // ---- the ticker: the date, the headline, and what it matched ----
+    const INTRO_STOP = { kind: "intro" };
+    function lineText(s, tau) {
+      if (!s) return null;
+      if (s.kind === "intro") return { hl: `Replaying ${year}’s real headlines`, sub: "Ushko reads every one" };
+      if (s.kind === "fire") return { hot: true, hl: s.F.f.headline, sub: `<b>CONFIRMED</b> · ${esc(s.F.f.publishers)} independent publisher${+s.F.f.publishers === 1 ? "" : "s"}` };
+      if (s.kind === "follow") return { next: true, hl: s.F.follow.headline, sub: esc(s.F.follow.note || `The ${s.F.label} agent woke on ${s.F.f.date}`) };
+      if (s.kind === "end") {
+        const k = fires.length;
+        return { end: true, hl: `${k} woke. ${fmt(N - k)} still asleep.`, sub: s.day >= 364 ? `That was ${year}.` : `${year}, so far · Ushko’s still listening` };
+      }
+      const n = presentAt(s.t0 + 0.01);
+      const x = s.adds ? "you write a new one" : s.why ? esc(s.why) : "";
+      // phones keep the reason and shorten the count
+      return { hl: s.text, sub: x ? `<span class="w-sl">0 of ${esc(fmt(n))} theses match</span><span class="w-ss">no match</span> · ${x}` : `0 of ${esc(fmt(n))} theses match` };
+    }
+    function setLine(ln, key, s, inP, outP) {
+      if (!s) { ln.el.style.opacity = "0"; ln.key = null; return; }
       if (ln.key !== key) {
         ln.key = key;
-        ln.el.className = "w-line" + (s.lt.cls ? " " + s.lt.cls : "");
-        ln.el.__ws = {};
-        ln.hl.innerHTML = escHy(s.lt.hl);
-        ln.sub.innerHTML = v && s.lt.subV ? s.lt.subV : s.lt.sub;
+        const x = lineText(s);
+        ln.el.classList.toggle("is-hot", !!x.hot);
+        ln.el.classList.toggle("is-next", !!x.next);
+        ln.el.classList.toggle("is-end", !!x.end);
+        ln.hl.textContent = x.hl;
+        ln.sub.innerHTML = x.sub;
       }
-      sty(ln.el, "opacity", (inP * (1 - outP)).toFixed(3));
-      sty(ln.el, "transform", `translateY(${((1 - inP) * 14 - outP * 14).toFixed(1)}px)`);
+      ln.el.style.opacity = (inP * (1 - outP)).toFixed(3);
+      ln.el.style.transform = `translateY(${((1 - inP) * 14 - outP * 14).toFixed(1)}px)`;
     }
-    function renderTicker(time, tau, si, stop, A) {
+    function renderTicker(time, tau, si, stop, day, A, u, it) {
+      // the intro: the ticker slides up just before Ushko, with a line of its own
+      if (it != null) {
+        const a = smooth(env(IB.tick, IB.tick + 0.4, it)), dy = (1 - out3(env(IB.tick, IB.tick + 0.55, it))) * 34;
+        const key = a.toFixed(3) + "," + dy.toFixed(1);
+        if (key !== tickKey) {
+          tickKey = key;
+          ticker.style.opacity = a.toFixed(3);
+          ticker.style.visibility = a > 0.01 ? "" : "hidden";
+          ticker.style.transform = `translateY(${dy.toFixed(1)}px)`;
+        }
+        setLine(lines[0], null, null, 0, 0);
+        setLine(lines[1], -1, INTRO_STOP, out3(env(IB.tick + 0.3, IB.tick + 0.65, it)), 0);
+        const lb = dayLabel(0);
+        if (lb !== dateKey) { dateKey = lb; dateEl.textContent = lb; }
+        if (hotKey !== false) { hotKey = false; dateEl.classList.remove("is-hot"); }
+        return;
+      }
+      if (tickKey !== "on") { tickKey = "on"; ticker.style.opacity = ""; ticker.style.visibility = ""; ticker.style.transform = ""; }
       const loop = Math.floor(time / tl.L), n = tl.stops.length;
-      // the still frame of a fire with a follow-up shows the follow-up's news
-      let s = stop, idx = loop * n + si;
-      if (still && A && A.follow) { s = tl.stops.find((x) => x.kind === "follow" && x.F === A) || stop; idx = -9; }
-      const age = still ? 9 : tau - stop.t0;
+      const idx = loop * n + si, age = still ? 9 : tau - stop.t0;
       const cur = lines[((idx % 2) + 2) % 2], prev = lines[(((idx - 1) % 2) + 2) % 2];
-      const ps = si > 0 ? tl.stops[si - 1] : time >= tl.L ? tl.stops[n - 1] : null;
-      // the old line leaves, then the new one comes in; the date pill changes with it, so it always shows the day
-      // of the headline on screen. A fire's line adds what came of it at the verdict, with the counter.
-      setLine(cur, idx, s, s.kind === "start" && time < tl.L ? 1 : out3(env(SNAP, SNAP + 0.26, age)), 0, s.kind === "fire" && age >= B.verdict);
-      setLine(prev, idx - 1, still || age > SNAP + 0.02 ? null : ps, 1, smooth(env(0, SNAP, age)));
-      const d = ps && !still && age < SNAP ? ps : s;
-      const label = dateText(d);
+      setLine(cur, idx, stop, out3(env(0.08, 0.34, age)), 0);
+      const ps = si > 0 ? tl.stops[si - 1] : time >= tl.L ? tl.stops[n - 1] : INTRO && !still ? INTRO_STOP : null;
+      setLine(prev, idx - 1, still || age > 0.2 ? null : ps, 1, smooth(env(0, 0.14, age)));
+      let label = dayLabel(day);
+      const hot = !!A || stop.kind === "follow";
+      // the time of day, where there is room for it (the card shows it on phones)
+      const tm = A ? A.time : stop.kind === "follow" ? stop.F.follow.time : "";
+      if (tm && mode === "side" && age > RUN * 0.8) label += " · " + tm + " ET";
       if (label !== dateKey) { dateKey = label; dateEl.textContent = label; }
-      tog(dateEl, "is-hot", d.kind === "fire" || d.kind === "follow");
+      if (hot !== hotKey) { hotKey = hot; dateEl.classList.toggle("is-hot", hot); }
     }
 
-    // ---- the labels ----
-    // (pw: the width that decides where it sits, the one it ends at; while it changes size it grows from that place)
-    function placeTag(g, p, a, lift, pl, size, pw) {
-      pl = pl || PLACES[0];
-      const ps = size || p.ss, w0 = pw || g.w;
-      const x = clamp(p.sx - w0 / 2 + pl.dx * w0, 10, W - 10 - Math.max(w0, g.w));
-      let below = pl.below, y = below ? p.sy + ps * 0.56 + 9 : p.sy - ps * 0.56 - g.h - 9;
-      if (!below && y < topBand + 6) { below = true; y = p.sy + ps * 0.56 + 9; }
-      y = clamp(y, 8, tkTop - 20 - g.h);
-      tog(g.el, "is-below", below);
-      const tx = clamp(p.sx - x, 14, g.w - 14).toFixed(0) + "px";
-      if (g.tx !== tx) { g.tx = tx; g.el.style.setProperty("--w-tx", tx); }
-      sty(g.el, "opacity", a.toFixed(3));
-      sty(g.el, "transform", `translate(${x.toFixed(1)}px, ${(y + (1 - a) * (lift || 4)).toFixed(1)}px)`);
+    // ---- the order ticket: out of the card, through the risk engine, into the broker ----
+    // u-times, relative to the fire
+    const P_PRINT = B.ticks[1] + 0.1, P_IN = B.ticks[2] - 0.2, P_CHECK = B.ticks[2] + 0.1, P_OUT = B.ticks[3] - 0.05;
+    function orderText(F, resized) {
+      let o = String(F.f.order || "").toUpperCase();
+      if (resized) {
+        const m = /(\d[\d,]*)\s*→\s*(\d[\d,]*)/.exec(F.f.verdict || "");
+        if (m) o = o.replace(/\d[\d,]*/, m[2]);
+      }
+      return o;
     }
-    // A label's size with only one of its second lines showing ("m-w": wakes on …, "m-k": what it concluded), as wide
-    // as its longest line when the words wrap, not the room it was given.
-    function tagBox(g, cls) {
-      tog(g.el, cls, true);
-      sty(g.el, "width", "");
-      sty(g.el, "height", "");
-      const cs = getComputedStyle(g.el), px = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-      let w = g.el.offsetWidth, h = g.el.offsetHeight;
-      const parts = [g.txt.querySelector(".w-tg-t"), cls === "m-k" ? g.kl : g.wl].filter(Boolean);
-      const rects = (el) => { const r = document.createRange(); r.selectNodeContents(el); return Array.from(r.getClientRects()).filter((x) => x.width > 0); };
-      const rows = () => parts.map((el) => new Set(rects(el).map((x) => Math.round(x.top))).size).join();
-      if (document.createRange) {
-        const left = g.txt.getBoundingClientRect().left;
-        const right = Math.max(...parts.map((el) => Math.max(...rects(el).map((x) => x.right))));
-        const fit = Math.ceil(right - left + 1 + px);
-        if (isFinite(fit) && fit < w - 1) {
-          const before = rows();
-          sty(g.el, "width", fit + "px");
-          if (rows() === before) { w = fit; h = g.el.offsetHeight; } else sty(g.el, "width", "");
+    function liveBottom(A, u) {
+      const bx = A.box, c = A.card;
+      let h = bx.h;
+      c.ticks.forEach((tk, i) => { h -= (1 - out3(env(B.ticks[i], B.ticks[i] + 0.32, u))) * (c.rowH[i] || 0); });
+      return bx.top + h;
+    }
+    function renderPipe(A, u, tau, cardVis) {
+      if (!A || !A.pipe) { hidePipe(); return; }
+      const F = A, pp = F.pipe, kind = verdictKind(F.f.verdict);
+      const resized = kind === "warn";
+      const stage = still ? "dock" : u < P_PRINT ? "none" : u < P_IN ? "print" : u < P_CHECK + 0.15 ? "in" : u < P_OUT ? "held" : "out";
+      if (stage === "none") { hidePipe(); return; }
+      if (tkFor !== F) {
+        tkFor = F;
+        ticketEl.classList.toggle("is-rej", F.rej);
+        ticketEl.dataset.r = "";
+        tkOrd.textContent = orderText(F, false);
+        ticketEl.classList.remove("is-resized", "is-stamped", "is-sltp");
+        F.tw = ticketEl.offsetWidth;
+        F.th = ticketEl.offsetHeight;
+        ticketEl.classList.add("is-sltp");
+        F.tw2 = ticketEl.offsetWidth;
+        F.th2 = ticketEl.offsetHeight;
+        ticketEl.classList.remove("is-sltp");
+        gateEl.classList.remove("is-ok", "is-warn", "is-no");
+        brokerEl.classList.remove("is-filled", "is-empty");
+        bkS.textContent = "";
+      }
+      const checked = still || u >= P_CHECK;
+      const passed = F.ok && (still || u >= P_OUT + 0.2);
+      gateEl.classList.toggle("is-" + kind, checked);
+      ticketEl.classList.toggle("is-resized", resized && checked);
+      if (resized && checked && ticketEl.dataset.r !== "1") { ticketEl.dataset.r = "1"; tkOrd.textContent = orderText(F, true); }
+      if (!(resized && checked) && ticketEl.dataset.r === "1") { ticketEl.dataset.r = ""; tkOrd.textContent = orderText(F, false); }
+      ticketEl.classList.toggle("is-sltp", F.ok && (still || u >= P_OUT));
+      ticketEl.classList.toggle("is-stamped", F.rej && (still || u >= P_CHECK + 0.2));
+      brokerEl.classList.toggle("is-filled", passed);
+      brokerEl.classList.toggle("is-empty", F.rej && (still || u >= P_OUT + 0.2));
+      const bs = passed ? "✓" : F.rej && (still || u >= P_OUT + 0.2) ? "· nothing" : "";
+      if (bkS.textContent !== bs) bkS.textContent = bs;
+
+      // where things are
+      const tw = F.ok && (still || u >= P_OUT) ? F.tw2 : F.tw, th = F.ok && (still || u >= P_OUT) ? F.th2 : F.th;
+      const gx = pp.gx, gy = pp.gy;
+      const txc = (x) => clamp(x, tw / 2 + 6, W - 6 - tw / 2);
+      const cardB = liveBottom(F, u);
+      const S0 = { x: txc(gx), y: cardB - th / 2 - 4 }, S1 = { x: txc(gx), y: cardB + th / 2 + 8 };
+      const G = { x: txc(gx), y: gy };
+      const Dk = pp.cover ? { x: txc(K.x), y: tkTop + th / 2 + 6 } : { x: txc(K.x + K.w / 2 - tw / 2 + 2), y: tkTop - 13 - th / 2 - 3 };
+      let x, y, a = 1, rot = 0;
+      if (stage === "print") { const q = out3(env(P_PRINT, P_PRINT + 0.35, u)); x = S0.x; y = lerp(S0.y, S1.y, q); a = smooth(env(P_PRINT, P_PRINT + 0.15, u)); }
+      else if (stage === "in" || (stage === "held" && F.ok)) { const q = inOut(env(P_IN, P_IN + 0.3, u)); x = lerp(S1.x, G.x, q); y = lerp(S1.y, G.y, q); }
+      else if (stage === "held" && F.rej && pp.cover) { x = G.x; y = G.y; a = 1 - env(P_CHECK, P_CHECK + 0.1, u); }
+      else if (stage === "held" && F.rej) {
+        // stopped at the risk engine: it bounces back out, stamped
+        const q = out3(env(P_CHECK, P_CHECK + 0.25, u));
+        x = G.x + Math.sin((u - P_CHECK) * 46) * 4 * (1 - env(P_CHECK, P_CHECK + 0.45, u));
+        y = lerp(G.y, G.y - gateH / 2 - th / 2 - 4, q);
+      } else if (stage === "out" || stage === "dock") {
+        if (F.ok) {
+          const q = still ? 1 : inOut(env(P_OUT, P_OUT + 0.45, u));
+          x = lerp(G.x, Dk.x, q); y = lerp(G.y, Dk.y, q);
+          if (pp.cover) a = 1 - smooth(env(0.7, 1, q));
+        } else if (pp.cover) {
+          a = 0; x = G.x; y = G.y;
+        } else {
+          const q = still ? 1 : env(P_OUT, P_OUT + 0.75, u);
+          x = G.x - q * 60; y = G.y - gateH / 2 - th / 2 - 4 + q * q * 120; rot = -q * 28; a = 1 - smooth(env(0.35, 1, q));
+          if (still) a = 0;
         }
       }
-      tog(g.el, cls, false);
-      return { w, h, px };
+      // it all goes as the fire's slot ends; the gate goes when the card folds
+      const slotEnd = 1 - env(FIRE - 0.6, FIRE - 0.25, u);
+      a *= slotEnd;
+      // (over the card's bottom edge, the risk engine is gone before the card's last row grows into it)
+      const gOff = F.ok ? (pp.cover ? [P_OUT + 0.02, P_OUT + 0.2] : [P_OUT + 0.35, P_OUT + 0.6]) : [B.foldA, B.foldB];
+      const ga = (still ? (F.ok ? 0 : 1) : smooth(env(P_PRINT, P_PRINT + 0.3, u)) * (1 - env(gOff[0], gOff[1], u)));
+      const ba = (still ? 1 : smooth(env(P_PRINT, P_PRINT + 0.3, u))) * slotEnd;
+      showAt(ticketEl, x - tw / 2, y - th / 2, a, rot);
+      showAt(gateEl, gx - gateW / 2, gy - gateH / 2, ga, 0);
+      brokerEl.style.opacity = ba.toFixed(3);
+      brokerEl.style.visibility = ba > 0.01 ? "visible" : "hidden";
+      // on phones the broker takes the place of Ushko's name for the moment
+      const clash = nameBox.r + 6 > K.x - K.w / 2;
+      const hideName = clash && ba > 0.01;
+      if (hideName !== nameHidden) { nameHidden = hideName; nameEl.style.opacity = hideName ? "0" : ""; }
+      gateEl.classList.toggle("is-over", pp.cover);
     }
-    function renderTags(stop, sAge) {
-      const list = still ? [] : stop.tags || [];
+    function showAt(elx, x, y, a, rot) {
+      if (!fin(x, y, a)) a = 0;
+      elx.style.opacity = a.toFixed(3);
+      elx.style.visibility = a > 0.01 ? "visible" : "hidden";
+      if (a > 0.01) elx.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` + (rot ? ` rotate(${rot.toFixed(1)}deg)` : "");
+    }
+    function hidePipe() {
+      for (const x of [ticketEl, gateEl, brokerEl]) { if (x.style.visibility !== "hidden") { x.style.visibility = "hidden"; x.style.opacity = "0"; } }
+      if (nameHidden) { nameHidden = false; nameEl.style.opacity = ""; }
+    }
+
+    // ---- the "If ..." tags ----
+    const TAG_P = 1.3, TAG_D = 3.6, TAG_MIN = 1.5, TAG_OFF = 0.7;
+    const quietAt = (x) => tl.quiet.some((q) => x >= q[0] && x < q[1]);
+    const quietFrom = (x) => { let m = 1e9; for (const q of tl.quiet) if (q[0] >= x && q[0] < m) m = q[0]; return m; };
+    function tagPick(k, used) {
+      if (tagMemo.has(k)) return tagMemo.get(k);
+      const prev = [k - 1, k - 2].filter((j) => j >= 0).map((j) => tagMemo.get(j)).filter(Boolean).map(tagRect);
+      let pick = null;
+      for (let a = 0; a < 24 && !pick && nearPods.length; a++) {
+        const p = nearPods[Math.floor(hash(k, a + 7) * nearPods.length)];
+        if (used.has(p) || addAt[p.ti]) continue;
+        const r = tagRect(p);
+        // never over another tag, and never over a pod that already fired (its badge must stay readable)
+        if (prev.some((q) => q.p === p || (r.x0 < q.x1 + 10 && r.x1 > q.x0 - 10 && r.y0 < q.y1 + 14 && r.y1 > q.y0 - 14))) continue;
+        if (fires.some((F) => F.pod && F.pod.bx > r.x0 - 26 && F.pod.bx < r.x1 + 26 && F.pod.by > r.y0 - 30 && F.pod.by < r.y1 + 30)) continue;
+        if (kept(r)) continue;
+        pick = p;
+      }
+      tagMemo.set(k, pick);
+      return pick;
+    }
+    // a tag shows its whole thesis or is not shown: measure it in the tag's own type
+    const tagMax = () => (mode === "side" ? 300 : Math.min(260, W - 20));
+    function tagWidth(p) {
+      if (p.tw == null || p.twKey !== mode) {
+        ctx.font = (mode === "side" ? "600 13px" : "600 12.5px") + ' "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif';
+        p.tw = Math.ceil(ctx.measureText("If " + theses[p.ti].if + " → " + theses[p.ti].then).width + (mode === "side" ? 26 : 24));
+        p.twKey = mode;
+      }
+      return p.tw;
+    }
+    // where a tag would sit, before it is ever drawn
+    function tagRect(p) {
+      const w = Math.min(tagMax(), tagWidth(p)), h = tagWidth(p) > tagMax() ? 44 : 27;
+      const size = (S * FL) / p.z, x0 = clamp(p.bx - w / 2, 10, W - 10 - w);
+      let y0 = p.by - size * 0.56 - 8 - h;
+      if (y0 < topBand + 6) y0 = p.by + size * 0.56 + 8; // same flip as renderTags
+      return { p, x0, x1: x0 + w, y0, y1: y0 + h };
+    }
+    function buildAmb() {
+      pods.forEach((p) => { p.amb = null; });
+      amb = [];
+      const used = new Set();
+      for (let k = 0; TAG_OFF + k * TAG_P < tl.L; k++) {
+        const s0 = TAG_OFF + k * TAG_P;
+        if (quietAt(s0) || quietAt(s0 + TAG_MIN) || quietFrom(s0) < s0 + TAG_MIN) continue;
+        const p = tagPick(k, used);
+        if (!p) continue;
+        used.add(p);
+        p.amb = s0;
+        amb.push({ k, p, s0, end: Math.min(s0 + TAG_D, quietFrom(s0)) });
+      }
+      countKey = null;
+    }
+    function activeTags(tau) {
+      const out = [];
+      for (const g of amb) {
+        if (tau < g.s0 || tau >= g.end) continue;
+        out.push({ k: g.k, p: g.p, a: env(g.s0 + 0.3, g.s0 + 0.6, tau) * (1 - env(g.end - 0.3, g.end, tau)) });
+      }
+      return out;
+    }
+    function placeTag(g, p, a, lift) {
+      const x = clamp(p.sx - g.w / 2, 10, W - 10 - g.w);
+      let y = p.sy - p.ss * 0.56 - g.h - 8;
+      const below = y < topBand + 6;
+      if (below) y = p.sy + p.ss * 0.56 + 8;
+      y = clamp(y, 8, tkTop - 20 - g.h);
+      if (below !== g.below) { g.below = below; g.el.classList.toggle("is-below", below); }
+      g.el.style.setProperty("--w-tx", clamp(p.sx - x, 14, g.w - 14).toFixed(1) + "px");
+      g.el.style.opacity = a.toFixed(3);
+      const ty = y + (1 - a) * (lift || 4);
+      g.el.style.transform = `translate(${x.toFixed(1)}px, ${ty.toFixed(1)}px)`;
+      return { x0: x + 3, y0: ty + 3, x1: x + g.w - 3, y1: ty + g.h - 3, a: a * 0.95, blur: 8 };
+    }
+    function renderTags(on) {
+      const out = [];
       tags.forEach((g, i) => {
-        const it = list[i];
-        let a = 0;
-        if (it && it.p.ss) {
-          if (stop.kind === "start") a = 1 - env(stop.len - 0.25, stop.len - 0.02, sAge);
-          else if (stop.kind === "add") a = env(0.5, 0.75, sAge) * (1 - env(stop.len - 0.3, stop.len - 0.05, sAge));
-          else a = env(0.18, 0.4, sAge) * (1 - env(stop.len - 0.16, stop.len - 0.02, sAge));
+        const it = on.find((q) => q.k % tags.length === i);
+        if (!it || it.a <= 0.01 || !it.p.ss) {
+          if (g.on) { g.on = false; g.el.style.visibility = "hidden"; g.el.style.opacity = "0"; }
+          return;
         }
-        if (a <= 0.01) { if (g.key !== null) { g.key = null; hide(g.el); } return; }
-        const key = stop.t0 + ":" + it.ti;
-        if (g.key !== key) {
-          g.key = key;
-          const T = theses[it.ti];
-          tog(g.el, "is-new", !!it.isNew);
-          g.el.style.maxWidth = tagMaxW() + "px";
-          sty(g.el, "width", "");
-          sty(g.el, "height", "");
-          // (a belief, not a headline: the same small "Thesis" tag as on the card of the agent that acts)
-          g.txt.innerHTML = it.isNew ? '<span class="w-tg-new">New</span>'
-            : `<span class="w-tg-t"><b class="w-tg-b">Thesis</b>${escHy(T.thesis)}</span><span class="w-tg-2"><span class="w-tg-w">wakes on ${escHy(watchOf(it.ti))}</span>` +
-              (it.take ? `<span class="w-tg-k">${takeHTML(it.take)}</span>` : "") + "</span>";
-          g.wl = g.txt.querySelector(".w-tg-w");
-          g.kl = g.txt.querySelector(".w-tg-k");
-          sty(g.el, "visibility", "visible");
-          g.A = g.B = null;
-          if (g.kl) {
-            g.A = tagBox(g, "m-w");
-            g.B = tagBox(g, "m-k");
-            // (what it concluded keeps the lines it ends with while the bubble grows to it)
-            g.kl.style.width = Math.max(0, g.B.w - g.B.px) + "px";
-          }
+        if (g.key !== it.k) {
+          g.key = it.k;
+          g.el.style.maxWidth = tagMax() + "px";
+          g.txt.innerHTML = `<b>If</b> ${esc(theses[it.p.ti].if)} <b>→</b> ${esc(theses[it.p.ti].then)}`;
+          g.el.style.visibility = "visible";
           g.w = g.el.offsetWidth;
           g.h = g.el.offsetHeight;
         }
-        // an agent that acts later: as it closes its eyes, its label says what it concluded
-        let pw = 0;
-        if (g.kl) {
-          const o = smooth(env(TAKE.out[0], TAKE.out[1], sAge)), k = smooth(env(TAKE.size[0], TAKE.size[1], sAge)), q = smooth(env(TAKE.in[0], TAKE.in[1], sAge));
-          sty(g.wl, "opacity", (1 - o).toFixed(3));
-          sty(g.kl, "opacity", q.toFixed(3));
-          g.w = lerp(g.A.w, g.B.w, k);
-          g.h = lerp(g.A.h, g.B.h, k);
-          sty(g.el, "width", g.w.toFixed(1) + "px");
-          sty(g.el, "height", g.h.toFixed(1) + "px");
-          pw = g.B.w;
-        }
-        sty(g.el, "visibility", "visible");
-        placeTag(g, it.p, a, it.isNew ? 8 : 4, it.pl, it.isNew ? it.p.ds : 0, pw);
+        if (!g.on) { g.on = true; g.el.style.visibility = "visible"; }
+        out.push(placeTag(g, it.p, it.a));
       });
+      return out;
     }
-    // the end of the year: a small label on each pod that acted, under it, or over it when under it would run into
-    // the ticker or come near another pod that acted (where it would read as that pod's label). Decided once per
-    // layout, from where the pods rest, so a label never flips while the field sways.
-    function chipAbove(c) {
-      const p = c.F.pod, s = (S * FL) / p.z;
-      const box = (y) => { const x0 = clamp(p.bx - c.w / 2, 8, W - 8 - c.w); return { x0, x1: x0 + c.w, y0: y, y1: y + c.h }; };
-      const clash = (r) => fires.some((G) => {
-        const q = G.pod;
-        if (!q || G === c.F) return false;
-        const qs = (S * FL) / q.z, br = Math.max(7, qs * 0.21) + 2;
-        return overlaps(r, { x0: q.bx - qs * 0.62, x1: q.bx + qs * 0.42 + br, y0: q.by - qs * 0.38 - br, y1: q.by + qs * 0.56 }, 20);
-      });
-      const yb = p.by + s * 0.62 + 6, ya = p.by - s * 0.62 - 6 - c.h;
-      const fitsB = yb + c.h <= tkTop - 16, fitsA = ya >= topBand + 4;
-      if (fitsB && !clash(box(yb))) return false;
-      if (fitsA && !clash(box(ya))) return true;
-      return !fitsB;
+    // a near miss shows the thesis the headline nearly matched; a new thesis shows itself, whole
+    function renderForced(f) {
+      const g = ftag;
+      if (!f || f.a <= 0.01 || !f.p.ss) {
+        if (g.on) { g.on = false; g.el.style.visibility = "hidden"; g.el.style.opacity = "0"; }
+        return null;
+      }
+      const key = f.kind + f.p.ti;
+      if (g.key !== key) {
+        g.key = key;
+        const T = theses[f.p.ti];
+        g.el.classList.toggle("is-new", f.kind === "add");
+        g.el.style.maxWidth = (mode === "side" ? 300 : Math.min(260, W - 20)) + "px";
+        g.txt.innerHTML = (f.kind === "add" ? '<span class="w-new">New thesis</span>' : "") + `<b>If</b> ${esc(T.if)} <b>→</b> ${esc(T.then)}`;
+        g.el.style.visibility = "visible";
+        g.w = g.el.offsetWidth;
+        g.h = g.el.offsetHeight;
+      }
+      if (!g.on) { g.on = true; g.el.style.visibility = "visible"; }
+      return placeTag(g, f.p, f.a, 8);
     }
-    function renderChips(a) {
+    // the end of the year (and a follow-up): a small label on each pod that woke
+    function renderChips(a, only) {
       chips.forEach((c) => {
         const p = c.F.pod;
-        if (!(a > 0.01 && p && p.ss)) { hide(c.el); return; }
-        sty(c.el, "visibility", "visible");
-        if (!c.w) { c.w = c.el.offsetWidth; c.h = c.el.offsetHeight; c.above = chipAbove(c); }
+        const on = a > 0.01 && p && p.ss && (!only || only === c.F);
+        if (!on) { if (c.on) { c.on = false; c.el.style.visibility = "hidden"; c.el.style.opacity = "0"; } return; }
+        if (!c.on) { c.on = true; c.el.style.visibility = "visible"; }
+        if (!c.w) { c.w = c.el.offsetWidth; c.h = c.el.offsetHeight; }
         const x = clamp(p.sx - c.w / 2, 8, W - 8 - c.w);
-        const y = c.above ? p.sy - p.ss * 0.62 - 6 - c.h : p.sy + p.ss * 0.62 + 6;
-        sty(c.el, "opacity", a.toFixed(3));
-        sty(c.el, "transform", `translate(${x.toFixed(1)}px, ${(y + (1 - a) * 6).toFixed(1)}px)`);
+        let y = p.sy + p.ss * 0.62 + 6;
+        if (y + c.h > tkTop - 16) y = p.sy - p.ss * 0.62 - 6 - c.h;
+        c.el.style.opacity = a.toFixed(3);
+        c.el.style.transform = `translate(${x.toFixed(1)}px, ${(y + (1 - a) * 6).toFixed(1)}px)`;
       });
-    }
-    // the follow-up: "Came true" under the pod, and the stamp over the scene
-    function renderClimax(FU, sAge, Tscr) {
-      const ca = FU && Tscr ? (still ? 1 : env(FB.chip[0], FB.chip[1], sAge) * (1 - env(FB.out[0], FB.out[0] + 0.3, sAge))) : 0;
-      if (ca <= 0.01) hide(trueChip.el);
-      else {
-        if (trueChip.key !== FU) { trueChip.key = FU; trueChip.el.innerHTML = trueChipHTML(FU); }
-        const b = FU.chipBox;
-        sty(trueChip.el, "visibility", "visible");
-        sty(trueChip.el, "opacity", ca.toFixed(3));
-        sty(trueChip.el, "transform", `translate(${b.x.toFixed(1)}px, ${(b.y + (1 - ca) * 8).toFixed(1)}px)`);
-      }
-      const sa = FU ? (still ? 1 : smooth(env(FB.stamp[0], FB.stamp[1], sAge)) * (1 - smooth(env(FB.out[0], FB.out[0] + 0.3, sAge)))) : 0;
-      if (sa <= 0.01) { hide(stampEl); return; }
-      if (stampKey !== FU) {
-        stampKey = FU;
-        stampEl.classList.toggle("is-tight", !!FU.stampTight);
-        stampEl.querySelector(".w-stamp-k").textContent = stampKicker(FU);
-        stampEl.querySelector(".w-stamp-b").innerHTML = stampBig(FU);
-      }
-      const b = FU.stampBox, sc = 0.9 + 0.1 * backOut(clamp(sa, 0, 1));
-      sty(stampEl, "visibility", "visible");
-      sty(stampEl, "opacity", sa.toFixed(3));
-      sty(stampEl, "transform", `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px) scale(${sc.toFixed(4)})`);
     }
 
     // ---- the cards ----
-    function verdictText(F) {
-      const f = F.f;
-      const out = stripMark(f.outcome || (F.rej ? "Nothing sent" : "Filled"));
-      const first = out.split(" · ")[0];
-      if (F.kind === "no" || F.rej) return `Risk engine: ${stripMark(f.verdict) || "rejected"} · ${lcFirst(first)}`;
-      if (F.kind === "warn") {
-        const m = /(\d[\d,]*\s*→\s*\d[\d,]*)/.exec(f.verdict || "");
-        return `Risk engine resized it${m ? ": " + m[1] : ""} · ${lcFirst(first.split(" ")[0])}`;
-      }
-      // (every verdict names the risk engine; the stop-loss and take-profit are the page's to explain)
-      return `Risk engine: ${stripMark(f.verdict) || "within limits"} · ${lcFirst(first.split(" ")[0])}`;
-    }
-    // the card: the thesis; the earlier wake-ups, each "not yet" (on phones, just their dates); why it acts
-    // now; the order it proposed; the risk engine's verdict. (The ticker under it carries the date and the news.)
     function buildCard(F) {
-      const T = theses[F.ti], f = F.f, ws = F.wakes.slice(-3), fu = F.follow;
+      const T = theses[F.ti], f = F.f;
       const ce = document.createElement("div");
       ce.className = "w-card";
-      const row = (w) => `<li><span class="w-ld">${esc(w.date)}</span><span class="w-lh">${escHy(w.short || w.headline)}</span><span class="w-ln">not yet</span></li>`;
+      const kind = verdictKind(f.verdict);
+      const when = [f.date, F.time ? F.time + " ET" : ""].filter(Boolean).map(esc).join(" · ");
+      const facts = Array.isArray(f.facts) ? f.facts.filter(Boolean).slice(0, 3) : [];
+      const outcome = stripMark(f.outcome || (F.rej ? "Nothing sent" : "Filled"));
+      const cut = outcome.indexOf(" · ");
+      const outHTML = F.rej ? `<span>${tidy(outcome)}</span>` : cut > 0 ? `<span><b>${tidy(outcome.slice(0, cut))}</b><span class="w-detail">${tidy(outcome.slice(cut))}</span></span>` : `<span><b>${tidy(outcome)}</b></span>`;
+      const posted = hhmm(f.posted);
+      const auto = !f.kicker && posted && F.time;
+      const kicker = f.kicker ? String(f.kicker) : auto ? `Posted ${posted} · confirmed ${F.time} ET` : "";
+      // phones: "Nov 22 · posted 21:54 · woke 23:27 ET" in the header instead of a separate line
+      const whenN = auto ? `Posted ${posted} · <b>Woke</b> ${F.time} ET` : `<b>Woke</b> · ${when}`;
       ce.innerHTML =
-        `<p class="w-th"><b>Thesis</b>${escHy(T.thesis)}</p>` +
-        (ws.length ? `<ol class="w-log">${ws.map(row).join("")}</ol><p class="w-logn">${ws.map((w) => `<span class="w-ld">${esc(w.date)}</span>`).join("\u00a0· ")}: not\u00a0yet</p>` : "") +
-        `<p class="w-now"><span class="w-ld">${esc(f.date)}</span><span>${takeHTML(f.take || "Now")}</span></p>` +
-        `<p class="w-act"><b>→</b> <span>${esc(orderOf(F))}</span></p>` +
-        `<p class="w-vd is-${F.rej ? "no" : F.kind}"><i>${ICON[F.rej ? "no" : F.kind]}</i><span>${verdictHTML(verdictText(F))}</span></p>` +
-        (fu ? `<p class="w-true"><i>${ICON.ok}</i><span><b>Came true</b> ${fu.hours ? esc(fu.hours) + " later" : esc(fu.date)}</span></p>` : "");
-      return { el: ce, vd: ce.querySelector(".w-vd"), vdi: ce.querySelector(".w-vd i"), on: false };
+        `<p class="w-card-top"><span class="w-when"><b>Woke</b> · ${when}</span><span class="w-when-n">${whenN}</span><span class="w-nth">${ordinal(F.j + 1)} this year</span></p>` +
+        (kicker ? `<p class="w-kicker${auto ? " is-auto" : ""}">${tidy(kicker)}</p>` : "") +
+        `<p class="w-if"><b>IF</b>${esc(T.if)}</p>` +
+        `<p class="w-then"><b>→</b><span>${esc(T.then)}</span></p>` +
+        '<ol class="w-ticks">' +
+        `<li class="w-tick"><div class="w-tick-in"><div class="w-tick-row"><i>${ICON.ok}</i><span>Woken with the facts</span>${facts.length ? `<ul class="w-facts">${facts.map((x) => `<li>${tidy(x)}</li>`).join("")}</ul>` : ""}</div></div></li>` +
+        `<li class="w-tick${F.rej ? " is-dot" : ""}"><div class="w-tick-in"><div class="w-tick-row"><i>${F.rej ? ICON.dot : ICON.ok}</i><span>Proposed: <b class="w-order">${esc(f.order)}</b></span></div></div></li>` +
+        `<li class="w-tick is-${kind}"><div class="w-tick-in"><div class="w-tick-row"><i>${ICON[kind]}</i><span>Risk engine: <b>${tidy(stripMark(f.verdict))}</b></span></div></div></li>` +
+        `<li class="w-tick${F.rej ? " is-nothing" : ""}"><div class="w-tick-in"><div class="w-tick-row"><i>${F.rej ? ICON.no : ICON.ok}</i>${outHTML}</div></div></li>` +
+        "</ol>";
+      return { el: ce, wrap: ce.querySelector(".w-ticks"), ticks: Array.from(ce.querySelectorAll(".w-tick")).map((li) => ({ li, icon: li.querySelector("i") })), order: ce.querySelector(".w-order"), on: false, rowH: [] };
     }
+
+    // returns how much of the card is showing (0..1)
     function renderCard(A, u) {
-      fires.forEach((F) => { if (F !== A && F.card.on) { F.card.on = false; hide(F.card.el); } });
-      if (!A) return;
-      const c = A.card, ce = c.el, bx = A.box, bt = A.beats;
-      if (!still && !(u >= B.card[0] && u < bt.foldB)) { if (c.on) { c.on = false; hide(ce); } return; }
+      fires.forEach((F) => {
+        if (F !== A && F.card.on) { F.card.on = false; F.card.el.style.visibility = "hidden"; F.card.el.style.opacity = "0"; }
+      });
+      if (!A) return 0;
+      const c = A.card, ce = c.el, bx = A.box;
+      if (!(u >= B.cardA && u < B.foldB)) {
+        if (c.on) { c.on = false; ce.style.visibility = "hidden"; ce.style.opacity = "0"; }
+        return 0;
+      }
       if (!c.on) {
         c.on = true;
-        sty(ce, "visibility", "visible");
-        sty(ce, "left", bx.left.toFixed(1) + "px");
-        sty(ce, "top", bx.top.toFixed(1) + "px");
+        ce.style.visibility = "visible";
+        ce.style.left = bx.left.toFixed(1) + "px";
+        ce.style.top = bx.top.toFixed(1) + "px";
+        ce.style.bottom = "auto";
         if (mode === "side") {
           ce.style.setProperty("--w-tail", bx.tail.toFixed(1) + "px");
-          sty(ce, "transformOrigin", `0 ${bx.tail.toFixed(1)}px`);
+          ce.style.transformOrigin = `0 ${bx.tail.toFixed(1)}px`;
         } else {
           ce.style.setProperty("--w-tailx", bx.tailx.toFixed(1) + "px");
-          sty(ce, "transformOrigin", `${bx.tailx.toFixed(1)}px 0`);
+          ce.style.transformOrigin = `${bx.tailx.toFixed(1)}px 0`;
         }
       }
-      // it opens out of the pod and folds back toward it, quickly and whole (never a see-through ghost)
-      const open = still ? 1 : backOut(env(B.card[0], B.card[1], u)), close = still ? 0 : smooth(env(bt.fold, bt.foldB, u));
-      const s = (0.88 + 0.12 * open) * (1 - 0.06 * close);
-      const vis = still ? 1 : env(B.card[0], B.card[0] + 0.2, u) * (1 - close);
+      // it opens out of the pod, and folds back toward it, quickly and whole (never a see-through ghost)
+      const open = backOut(env(B.cardA, B.cardB, u)), close = smooth(env(B.foldA, B.foldB, u));
+      const s = (0.86 + 0.14 * open) * (1 - 0.06 * close);
+      const vis = env(B.cardA, B.cardA + 0.22, u) * (1 - close);
       const tx = mode === "side" ? -18 * close : 0, ty = mode === "side" ? 0 : -14 * close;
-      sty(ce, "opacity", vis.toFixed(3));
-      sty(ce, "transform", `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${s.toFixed(4)})`);
-      // the risk engine's verdict lands a beat after the card
-      const vq = still ? 1 : smooth(env(B.verdict, B.verdict + 0.3, u));
-      sty(c.vd, "opacity", vq.toFixed(3));
-      sty(c.vd, "transform", `translateY(${((1 - vq) * 6).toFixed(1)}px)`);
-      sty(c.vdi, "transform", `scale(${(still ? 1 : 0.4 + 0.6 * backOut(env(B.verdict + 0.05, B.verdict + 0.4, u))).toFixed(3)})`);
-      // a rejected order: the card goes cold, the pod falls back asleep
-      tog(ce, "is-dead", A.rej && (still || u >= B.grey + 0.25));
+      ce.style.opacity = vis.toFixed(3);
+      ce.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${s.toFixed(4)})`;
+      // a rejected order: the card goes cold and grey, the order is struck out, nothing is sent
+      const grey = A.rej ? smooth(env(B.grey, B.grey + 0.5, u)) : 0;
+      ce.style.background = grey > 0 ? rgb(mixc([255, 247, 241], [234, 232, 241], grey)) : "";
+      ce.classList.toggle("is-dead", grey > 0.5);
+      c.wrap.style.borderTopColor = u >= B.ticks[0] ? "" : "transparent";
+      c.ticks.forEach((tk, i) => {
+        const x = env(B.ticks[i], B.ticks[i] + 0.32, u);
+        tk.li.style.gridTemplateRows = out3(x).toFixed(3) + "fr";
+        tk.li.style.opacity = smooth(env(B.ticks[i] + 0.08, B.ticks[i] + 0.32, u)).toFixed(3);
+        tk.icon.style.transform = `scale(${(0.3 + 0.7 * out3(env(B.ticks[i] + 0.1, B.ticks[i] + 0.4, u))).toFixed(3)})`;
+      });
+      c.order.classList.toggle("is-struck", A.rej && u >= B.ticks[2] + 0.15);
+      return vis;
     }
 
     // ---- hover or tap a pod ----
@@ -1832,9 +2123,7 @@
       if (!p) { tip.classList.remove("is-on"); tipFor = null; }
       else {
         const T = theses[p.ti];
-        // (what it watches, and what it leans toward if it acts, on two lines: the news is never the trade)
-        tip.innerHTML = `<span class="w-tip-tag">${esc(T.tag || "Thesis")}</span>${escHy(T.thesis)}<span class="w-tip-w">wakes on ${escHy(watchOf(p.ti))}</span>` +
-          (T.then ? `<span class="w-tip-w">if it acts: <b>${esc(T.then)}</b></span>` : "");
+        tip.innerHTML = `<span class="w-tip-tag">${esc(T.tag || "Thesis")}</span><b>If</b> ${esc(T.if)} <b>→</b> ${esc(T.then)}`;
         tipFor = p;
         tipW = tip.offsetWidth;
         tipH = tip.offsetHeight;
@@ -1843,7 +2132,6 @@
       }
       if (!quiet && !raf) render(t);
     }
-    let tipX = 0, tipY = 0, tipOff = null, offBox = null;
     function placeTip() {
       if (!tipFor) return;
       const p = tipFor;
@@ -1851,37 +2139,20 @@
       let y = p.sy - p.ss * 0.6 - tipH - 8;
       if (y < 8) y = p.sy + p.ss * 0.6 + 8;
       y = clamp(y, 8, Math.max(8, tkTop - 20 - tipH));
-      tipX = x; tipY = y;
-      sty(tip, "transform", `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
+      tip.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
-    // The label can be hovered: while the pointer is on it (or crossing the gap to it) it stays, rather than
-    // swapping to a pod under it. Escape hides it, and it stays hidden until the pointer leaves that pod and the
-    // place where the label was.
-    const inBox = (b, x, y) => !!b && x > b.x - 10 && x < b.x + b.w + 10 && y > b.y - 10 && y < b.y + b.h + 10;
     const onMove = (ev) => {
-      if (ev.pointerType !== "mouse") return;
-      const r = scene.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
-      if (offBox && !inBox(offBox, x, y)) offBox = null;
-      if (!(tipFor && inBox({ x: tipX, y: tipY, w: tipW, h: tipH }, x, y))) {
-        const p = pick(ev);
-        if (p !== tipOff && !offBox) { tipOff = null; setTip(p); }
-        else if (p !== tipOff && offBox) setTip(null);
-      }
+      if (ev.pointerType !== "mouse" || inIntro(t)) return;
+      setTip(pick(ev));
+      const r = scene.getBoundingClientRect();
       par.tx = clamp(((ev.clientX - r.left) / r.width - 0.5) * 2, -1, 1);
       par.ty = clamp(((ev.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
     };
-    const onLeave = (ev) => { if (ev.pointerType === "mouse") { tipOff = offBox = null; setTip(null); par.tx = par.ty = 0; } };
-    const onDown = (ev) => { if (ev.pointerType !== "mouse") { const p = pick(ev); setTip(p === hov ? null : p); } };
-    const onKey = (ev) => {
-      if ((ev.key !== "Escape" && ev.key !== "Esc") || !hov) return;
-      tipOff = hov;
-      offBox = { x: tipX, y: tipY, w: tipW, h: tipH };
-      setTip(null);
-    };
+    const onLeave = (ev) => { if (ev.pointerType === "mouse") { setTip(null); par.tx = par.ty = 0; } };
+    const onDown = (ev) => { if (ev.pointerType !== "mouse" && !inIntro(t)) { const p = pick(ev); setTip(p === hov ? null : p); } };
     scene.addEventListener("pointermove", onMove);
     scene.addEventListener("pointerleave", onLeave);
     scene.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
 
     // ---- the clock ----
     const shouldRun = () => !userPaused && onScreen && !tabHidden && !still && freezeT == null;
@@ -1894,8 +2165,7 @@
       const k = 1 - Math.exp(-dt * 2.2);
       par.x += (par.tx - par.x) * k;
       par.y += (par.ty - par.y) * k;
-      // 60 fps while the camera moves; 30 fps for the slow sway, the blinks and the threads
-      if (busy || ts - lastDraw > 30) { lastDraw = ts; render(t); }
+      render(t);
       raf = requestAnimationFrame(frame);
     }
     function sync() {
@@ -1906,47 +2176,72 @@
       btn.innerHTML = userPaused ? ICON.play : ICON.pause;
       btn.setAttribute("aria-label", userPaused ? "Play the animation" : "Pause the animation");
     }
-    // the still frame (reduced motion): the fire with a follow-up (its card, and that it came true),
-    // or the one asked for; the share image freezes on the follow-up itself
-    const stillDefault = () => startFire || fires.find((F) => F.follow) || fires[fires.length - 1] || null;
-    function stillTime(F) {
-      if (!F) return 0.5;
-      if (forceStill === "climax" && F.follow && F.fh != null) return F.fh + 2.6;
-      return F.h + STILL_U;
-    }
+    // the still frame (reduced motion): the moment with a follow-up, or the last one, or the one asked
+    // for; on a screen too short for its card beside or under the heading (a phone held sideways), the
+    // end of the year instead (the pods that woke, ringed and labelled), so the heading stays in view
+    const stillDefault = () => { const F = startFire || fires.find((x) => x.follow) || fires[fires.length - 1] || null; return F && F.yield === 2 ? null : F; };
+    function stillTime(F) { return INTRO + (F ? F.h + STILL_U : fires.length ? tl.E.t0 + 1.0 : 0.5); }
     function setStill() {
-      const was = still;
-      still = !!forceStill || !!(mq && mq.matches);
+      still = !!(mq && mq.matches);
       root.classList.toggle("is-still", still);
-      if (still) {
-        stillF = stillF || (forceStill === "climax" ? fires.find((F) => F.follow) || stillDefault() : stillDefault());
-        t = stillTime(stillF);
-      }
-      if (was !== still) layout(true);
-      scene.setAttribute("aria-label", sceneLabel());
-      tags.forEach((g) => { g.key = null; });
+      stillF = still ? stillDefault() : null;
+      if (still) t = stillTime(stillF);
+      setLabel();
+      tags.forEach((g) => { g.key = -1; });
+      tkFor = null;
       sync();
       render(t);
     }
+    // the intro: skip to its end, or play it again from the start
+    let skippedAt = -1e9;
+    function skipIntro() {
+      if (!inIntro(t)) return;
+      skippedAt = performance.now();
+      t = INTRO;
+      if (freezeT != null) freezeT = t;
+      tkFor = null;
+      render(t);
+    }
+    function replayIntro() {
+      // (a held key or a double click that just skipped it does not start it again at once)
+      if (!INTRO || still || performance.now() - skippedAt < 700) return;
+      t = 0;
+      if (freezeT != null) freezeT = t;
+      userPaused = false;
+      setButton();
+      setTip(null, true);
+      sync();
+      render(t);
+    }
+    if (skipBtn) skipBtn.addEventListener("click", (ev) => { ev.stopPropagation(); if (inIntro(t)) skipIntro(); else replayIntro(); });
+    // any click or tap on the picture, or Space, Enter or Escape, skips the intro (Space and Enter only
+    // when no button or link has the focus: there they keep their own meaning)
+    const isCtl = (x) => !!(x && x.closest && x.closest("button, a, input, select, textarea, [contenteditable]"));
+    const onSkipDown = (ev) => { if (inIntro(t) && !isCtl(ev.target) && (ev.button === 0 || ev.pointerType !== "mouse")) skipIntro(); };
+    const onKey = (ev) => {
+      if (!inIntro(t) || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      if (ev.key === "Escape" || ((ev.key === " " || ev.key === "Enter") && !isCtl(ev.target))) { ev.preventDefault(); skipIntro(); }
+    };
+    if (INTRO) { el.addEventListener("pointerdown", onSkipDown); document.addEventListener("keydown", onKey); }
     btn.addEventListener("click", () => { userPaused = !userPaused; setButton(); sync(); });
     const onVis = () => { tabHidden = !!document.hidden; sync(); };
     document.addEventListener("visibilitychange", onVis);
     const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; sync(); }) : null;
     if (io) io.observe(root);
-    const ro = "ResizeObserver" in window ? new ResizeObserver(() => { if (layout()) render(t); }) : null;
+    const ro = "ResizeObserver" in window ? new ResizeObserver(() => { if (layout()) { if (still) { stillF = stillDefault(); t = stillTime(stillF); setLabel(); } render(t); } }) : null;
     if (ro) ro.observe(scene);
     const onMq = () => setStill();
     if (mq) { if (mq.addEventListener) mq.addEventListener("change", onMq); else if (mq.addListener) mq.addListener(onMq); }
-    // the web fonts have arrived (and any face that arrives later): measure the words again, labels sized to their text included
-    const onFonts = () => { if (!root.isConnected) return; layout(true, true); if (tipFor) { tipW = tip.offsetWidth; tipH = tip.offsetHeight; } if (!raf) render(t); };
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(onFonts);
-    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", onFonts);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!root.isConnected) return; dirty = true; layout(); if (tipFor) { tipW = tip.offsetWidth; tipH = tip.offsetHeight; } if (!raf) render(t); });
 
     layout();
     setButton();
-    if (startFire) t = startFire.h - 0.45;
+    if (startSkip) t = INTRO;
+    if (startFire) t = INTRO + startFire.h - 0.45;
     if (freezeT != null) t = freezeT;
     setStill();
+    // the heading's lines now follow the clock (hidden while the intro plays), so the page can stop hiding them
+    unwait();
     if (tipN != null) setTip(pods[tipN % pods.length]);
 
     return {
@@ -1963,8 +2258,9 @@
         scene.removeEventListener("pointermove", onMove);
         scene.removeEventListener("pointerleave", onLeave);
         scene.removeEventListener("pointerdown", onDown);
+        el.removeEventListener("pointerdown", onSkipDown);
         document.removeEventListener("keydown", onKey);
-        if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener("loadingdone", onFonts);
+        stackKids.forEach((k) => { k.style.opacity = ""; });
         root.remove();
       },
     };
@@ -1975,7 +2271,11 @@
   function auto() {
     document.querySelectorAll("[data-wall-mount]").forEach((el) => {
       if (el.__ushkoWall) return;
-      el.__ushkoWall = mount(el, { theses: window.USHKO_THESES, fires: window.USHKO_FIRES, noise: window.USHKO_NOISE, asOf: window.USHKO_ASOF, still: el.getAttribute("data-wall-still") || "" });
+      // [data-wall-intro="#heading"]: the heading whose children hold the intro's three lines
+      const sel = el.getAttribute("data-wall-intro");
+      const stack = sel ? document.querySelector(sel) : null;
+      const intro = stack ? { lines: Array.from(stack.children).map((k) => k.textContent), stack } : null;
+      el.__ushkoWall = mount(el, { theses: window.USHKO_THESES, fires: window.USHKO_FIRES, noise: window.USHKO_NOISE, full: el.hasAttribute("data-wall-full"), intro });
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", auto);

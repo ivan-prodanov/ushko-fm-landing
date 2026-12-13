@@ -1,54 +1,40 @@
 # ushko.fm — landing page
 
-The landing page of ushko.fm, a design for a trading harness: you write down every thesis you
-hold, and each thesis gets an agent that asks Ushko for news on its subject (“Nvidia news”).
-Ushko is plain code: when such news arrives it wakes the agents that asked for it, and only
-those, with exactly that news. Most times an agent reads it and goes back to sleep. When the
-evidence lines up, it proposes an order, and a risk engine with hard limits accepts it, resizes it
-or rejects it. A static site: plain HTML, CSS and JavaScript, with no build step and no server
-behind it.
+The landing page of ushko.fm, a design for a trading harness. You write down every thesis you
+hold ("If X, do Y"), and each one gets an agent that sleeps until the news concerns it. Ushko
+watches the news for all of them at once and wakes the agent whose moment has come; that agent
+decides, and any order it proposes goes through a risk engine with hard limits before it reaches
+the broker. The page tells this in one full-screen scene:
 
-| File                  | What it is                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| `index.html`          | The page                                                                                        |
-| `landing.css`         | Its styles                                                                                      |
-| `landing.js`          | The thesis counts, the “one year” animation, the worked example, the list of theses, the header |
-| `wall.js`, `wall.css` | The hero animation                                                                              |
-| `theses.js`           | The theses, the three fires and the replayed 2026 headlines: edit this to change them           |
-| `og.png`              | The share card (1200 × 630): the hero frozen on its climax, captured by hand (see below)        |
-| `.nojekyll`           | Tells GitHub Pages to serve the files as they are                                               |
-| `CNAME`               | The custom domain GitHub Pages serves the site at                                               |
+1. An intro, once per visit (about 11 seconds): one agent and its thesis, then a second, then
+   hundreds, with the three lines "You already know what you'd do. / You just don't know when. /
+   Ushko does." A click, a tap or Escape skips it; "Replay intro" plays it again.
+2. Then a replay of 2026's real headlines, on a loop: new theses drop in as they are written down,
+   and three times in the year one agent wakes, proposes an order, and the risk engine passes,
+   resizes or stops it.
 
-`theses.js` is a classic script that defines three lists and a date; the page reads them and
-counts the theses itself. Every field below is required unless it says optional:
+A static site: plain HTML, CSS and JavaScript, with no build step and no server behind it.
 
-- `USHKO_THESES`: every thesis, as `{ id, tag, thesis, watch, topics, then }`. `thesis` is the
-  belief (“Jensen Huang returns as Nvidia CEO”); `watch` is what its agent asked Ushko for, in
-  words (“Nvidia news”); `topics` are the structured tags that stand for it (`["NVDA"]`); `then`
-  is what the agent leans toward if it acts (“buy NVDA”). `added` (and `addedTime`) is
-  optional: the day it was written down. A `watch` that starts with a generic word (“Tariff
-  news”) is lowercased mid-sentence; the list of those words is `softWatch` in both `landing.js`
-  and `wall.js`, so a new generic first word goes in both.
-- `USHKO_NOISE`: the real 2026 headlines, in date order, as `{ date, time?, headline, topics, pick? }`.
-  Each one wakes exactly the theses that share one of its topics, the way Ushko would. `pick: true`
-  shows it in the hero’s replay (the hero shows only picked items, plus the ones it must); every
-  item counts in the wake-up totals.
-- `USHKO_FIRES`: the three times an agent acted, in date order. Each names its thesis by id and
-  carries the headline it acted on, its earlier wake-ups (`wakes`, each with the agent's one-line
-  “not yet”), the order it proposed, the risk engine's verdict and the outcome. `wakes` must be
-  exactly the noise items that share the thesis's topics before the fire.
-- `USHKO_ASOF`: the last day the news covers (“Dec 12”). The hero's replay and the “one year”
-  lane end there, as “2026 so far”; move it on when you add news.
+| File                  | What it is                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------- |
+| `index.html`          | The page: the wordmark, the message, the scene, the disclaimer line                          |
+| `wall.js`, `wall.css` | The scene: the intro and the year's replay, drawn on one canvas with text laid over it      |
+| `theses.js`           | The theses, the three fires and the replayed 2026 headlines: edit this to change them       |
+| `og.png`              | The share card (1200 × 630): the message beside the Nvidia moment, captured by hand          |
+| `.nojekyll`           | Tells GitHub Pages to serve the files as they are                                           |
+| `CNAME`               | The custom domain GitHub Pages serves the site at                                           |
 
-The header of `theses.js` lists the topic vocabulary and the full rules.
+The header of `theses.js` describes its three lists (`USHKO_THESES`, `USHKO_FIRES`,
+`USHKO_NOISE`) and every field. The intro opens on the theses of the first two fires.
 
-Some things are not read from `theses.js` and need a hand when the fires change: `og.png` (a
-still of the hero on the last fire’s follow-up, at 1200 × 630) and its description in
-`og:image:alt` in `index.html`, and the static fallback copy in `index.html` that the scripts
-replace (the worked example and the year’s numbers), which is what shows without JavaScript.
+The scene can be frozen at any moment for checking: `?debug&t=SECONDS` (counted from the start
+of the intro), `?skip` starts right after the intro, and `?fire=N` starts just before the Nth fire.
+With reduced motion there is no intro and no movement: the message sits over a still frame.
 
-The page also loads its fonts from Google Fonts. Without JavaScript it still reads in full,
-except for the list of theses and the animations (the hero shows a still picture instead).
+`og.png` is not drawn from `theses.js`: when the Nvidia fire changes, capture it again (the
+scene at 1200 × 630 with reduced motion and `?fire=3`) and update `og:image:alt` in `index.html`.
+
+The page loads its fonts from Google Fonts.
 
 ## Publish on GitHub Pages
 
