@@ -20,8 +20,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
 <link rel="stylesheet" href="wall.css">
+<link rel="stylesheet" href="how.css">
 <style>
-  /* the page: one full screen, the picture is all of it */
+  /* the page: one full-screen scene, then one short section under it (how.css) */
   :root {
     --ink: #1c1747; --ink-2: #4c4777; --ink-3: #7d78a6; --paper: #fff7f1;
     --lilac: #9c95f2; --lilac-2: #c9c4ff; --awake: #ffb04f; --awake-2: #ffd59e; --coral: #ff5468;
@@ -32,7 +33,9 @@
     --wall-side: var(--side); --wall-top: calc((var(--head) - 44px) / 2);
   }
   *, *::before, *::after { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; background: #ffd9c2; }
+  html { -webkit-text-size-adjust: 100%; background: var(--paper); }
+  /* (pulled past the top, the page shows the sky's blue; past the bottom, the footer's paper: see the script at the end) */
+  html.at-top { background: #4b4ed6; }
   body { margin: 0; color: var(--ink); font: 400 18px/1.5 var(--font); font-optical-sizing: auto; -webkit-font-smoothing: antialiased; overflow-x: clip; }
   a { color: inherit; }
   h1, p { margin: 0; }
@@ -141,19 +144,123 @@
 </head>
 <body>
 
-<main class="hero" id="hero">
+<main>
+<div class="hero" id="hero">
   <div class="sky" aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="c3"></i></div>
   <header class="top">
     <a class="brand" href="./" aria-label="ushko.fm home"><span class="brand-pod" aria-hidden="true"><i></i><i></i></span><span>ushko<span class="brand-tld">.fm</span></span></a>
   </header>
   <h1 class="message" id="message"><span>You already know what you’d do.</span> <span>You just don’t know when.</span> <span class="key">Ushko does.</span></h1>
   <div class="stage" data-wall-mount data-wall-full data-wall-intro="#message"></div>
+  <div class="cue-row"><a class="cue" href="#how"><span>How it stays safe</span><i aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 1.8v8M2.6 6.6 6 10l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></i></a></div>
   <p class="fine">
     <span class="l"><i>A design, not a running system</i> <i>Real 2026 headlines, shown for illustration</i> <i>The theses are hypotheticals, not investment advice</i> <i>No affiliation with or endorsement by anyone named</i></span>
     <span class="m"><i>A design, not a running system</i> <i>Real 2026 headlines</i> <i>Hypothetical theses, not investment advice</i> <i>No affiliation with or endorsement by anyone named</i></span>
     <span class="s"><span class="ln"><i>A design, not a running system</i> <i>Real 2026 headlines</i></span> <span class="ln"><i>Hypothetical theses, not advice</i> <i>No affiliation or endorsement</i></span></span>
     <span class="xs"><span class="ln"><i>Only a design</i> <i>Hypothetical theses, not advice</i></span> <span class="ln"><i>Real 2026 headlines</i> <i>No affiliation or endorsement</i></span></span>
   </p>
+</div>
+
+<section class="how" id="how" aria-labelledby="how-title">
+  <div class="how-in">
+    <div class="how-head" data-reveal>
+      <p class="how-eyebrow">How it stays safe</p>
+      <h2 id="how-title"><span>Agents decide.</span> <span class="key">Code enforces.</span></h2>
+      <p class="how-lede">An AI agent reads the news and proposes; plain code decides when it wakes and what reaches the broker.</p>
+    </div>
+
+    <div class="flow">
+      <ol class="steps" aria-label="The path a piece of news takes">
+        <li class="step step-news" data-reveal>
+          <span class="mk mk-news" aria-hidden="true"><span class="mk-paper"><b></b><i></i><i></i></span></span>
+          <h3>News</h3>
+          <p>A new headline lands.</p>
+        </li>
+        <li class="step step-ushko" data-reveal style="--d:.08s">
+          <span class="mk mk-ushko" aria-hidden="true"><span class="mk-pod"></span></span>
+          <h3>Ushko <span class="tag tag-code">Plain code</span></h3>
+          <p>Wakes only the agents the news is about.</p>
+        </li>
+        <li class="step step-agent" data-reveal style="--d:.16s">
+          <span class="mk mk-agent" aria-hidden="true"><span class="mk-pod"></span></span>
+          <h3>Agent <span class="tag tag-ai">AI</span></h3>
+          <p>Reads it and decides. Most times: <q>not yet.</q> Or it proposes an order.</p>
+        </li>
+        <li class="step step-risk" data-reveal style="--d:.24s">
+          <span class="mk mk-risk" aria-hidden="true"><span class="mk-gate"><svg viewBox="0 0 16 16"><rect x="2.5" y="7" width="11" height="7.5" rx="2" fill="currentColor"/><path d="M5 7V5.2a3 3 0 0 1 6 0V7" fill="none" stroke="currentColor" stroke-width="1.9"/></svg></span></span>
+          <h3>Risk engine <span class="tag tag-code">Plain code</span></h3>
+          <p>Hard limits. Accepts, resizes or rejects. The only key to the broker.</p>
+        </li>
+        <li class="step step-broker" data-reveal style="--d:.32s">
+          <span class="mk mk-broker" aria-hidden="true"><span class="mk-bank"><svg viewBox="0 0 16 16"><path d="M3.2 8.4 6.6 11.6 12.8 4.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          <h3>Broker</h3>
+          <p>Fills the order, with its stop-loss and take-profit resting.</p>
+        </li>
+      </ol>
+
+      <ul class="rules" aria-label="Two rules the path keeps">
+        <li class="rule rule-wake" data-reveal>
+          <p class="rule-k">Ushko</p>
+          <h3>Code, not an AI, decides when agents wake.</h3>
+          <p>Each agent asks to be woken for news on its subject, then sleeps. Nothing else starts it.</p>
+        </li>
+        <li class="rule rule-keys" data-reveal style="--d:.08s">
+          <p class="rule-k">Risk engine · Broker</p>
+          <h3>Agents never touch the broker.</h3>
+          <p>They hold no keys. Only the risk engine does, and no agent can change its limits.</p>
+        </li>
+      </ul>
+    </div>
+
+    <div class="journal" data-reveal>
+      <ol class="tape" aria-label="One day in the journal">
+        <li>headline in</li>
+        <li>1 agent woken</li>
+        <li>order proposed</li>
+        <li>resized</li>
+        <li>filled</li>
+      </ol>
+      <div class="journal-t">
+        <p class="rule-k">Journal</p>
+        <h3>Everything is recorded, and trust is earned.</h3>
+      </div>
+      <p>Every input, decision and fill goes into a journal no one can quietly edit, so any day can be replayed. A strategy runs on past data, then live with no real money, and only then for real.</p>
+    </div>
+  </div>
+</section>
 </main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <a class="brand" href="./" aria-label="ushko.fm home"><span class="brand-pod" aria-hidden="true"><i></i><i></i></span><span>ushko<span class="brand-tld">.fm</span></span></a>
+    <ul class="foot-fine">
+      <li>A design, not a running system</li>
+      <li>Real 2026 headlines, shown for illustration</li>
+      <li>The theses are hypotheticals, not investment advice</li>
+      <li>No affiliation with or endorsement by anyone named</li>
+    </ul>
+  </div>
+</footer>
+
+<script>
+  // While the scene is on screen, the page behind it (seen when it is pulled past the top) is the sky's blue.
+  (function () {
+    var hero = document.getElementById("hero"), d = document.documentElement;
+    if (!hero || !("IntersectionObserver" in window)) return;
+    new IntersectionObserver(function (es) { d.classList.toggle("at-top", es[es.length - 1].isIntersecting); }).observe(hero);
+  })();
+  // The section's gentle reveal: each part fades up as it scrolls into view. Only with
+  // IntersectionObserver and without reduced motion; without this script everything simply shows.
+  (function () {
+    if (!("IntersectionObserver" in window) || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    var els = document.querySelectorAll("#how [data-reveal]");
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    // (parts already on screen, e.g. after a reload halfway down, show at once)
+    els.forEach(function (el) { if (el.getBoundingClientRect().top < innerHeight * 0.92) el.classList.add("is-in"); else io.observe(el); });
+    document.documentElement.classList.add("how-js");
+  })();
+</script>
 </body>
 </html>
