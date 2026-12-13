@@ -1,0 +1,334 @@
+/* Ushko · the wall (final): every thesis is a small pod asleep in a deep field. Ushko, the coral
+   pod, sits on the news ticker; when a confirmed headline matches one thesis the camera dives into
+   that one pod while the rest blurs, its card shows what happened, an order ticket goes through the
+   risk engine into the broker (or is stopped there), and the camera pulls back out.
+   Drop-in: every rule is scoped under .wall or uses a w- class. Brand tokens are read when the page
+   has them (--ink, --paper, --coral, --font, ...), with the same values as fallbacks. */
+
+.wall {
+  --w-ink: var(--ink, #1c1747);
+  --w-ink-2: var(--ink-2, #4c4777);
+  --w-ink-3: var(--ink-3, #7d78a6);
+  --w-paper: var(--paper, #fff7f1);
+  --w-lilac-2: var(--lilac-2, #c9c4ff);
+  --w-amber: var(--awake, #ffb04f);
+  --w-amber-2: var(--awake-2, #ffd59e);
+  --w-coral: var(--coral, #ff5468);
+  --w-coral-ink: #b8203a;
+  --w-amber-ink: #8f4f00;
+  --w-ok: #13945a;
+  --w-font: var(--font, "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --w-mono: var(--mono, "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace);
+  --w-ease: cubic-bezier(.2, .8, .2, 1);
+  position: relative; display: flex; flex-direction: column; gap: 10px;
+  width: 100%; height: 100%; min-height: 420px;
+  font-family: var(--w-font); color: var(--w-ink); text-align: left;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+.wall *, .wall *::before, .wall *::after { box-sizing: border-box; }
+:where(.wall) :where(p, ol, ul) { margin: 0; padding: 0; }
+
+/* the picture: one canvas, and a few words laid over it */
+.w-scene { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: manipulation; }
+.w-canvas {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  /* nothing drawn on the canvas can ever show a hard edge: it fades out at all four sides */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent), linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent), linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-composite: intersect;
+}
+
+/* above the field: how many theses, and how many woke */
+.w-count {
+  position: absolute; left: 8px; top: 8px; z-index: 4; display: flex; align-items: center; gap: 9px;
+  padding: 7px 14px 7px 9px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+  font: 600 14px/1.15 var(--w-font); color: var(--w-ink); background: rgba(255, 255, 255, .84);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 10px 22px -14px rgba(28, 23, 71, .6);
+  transform-origin: 20px 50%; will-change: transform, opacity;
+}
+.w-count b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.w-count-pod { position: relative; flex: none; width: 20px; height: 17px; border-radius: 7px; background: linear-gradient(160deg, #c2bdff, #9c95f2 72%); }
+.w-count-pod::before, .w-count-pod::after { content: ""; position: absolute; top: 7px; width: 4px; height: 2.5px; border: solid var(--w-ink); border-width: 0 0 1.5px; border-radius: 0 0 50% 50% / 0 0 100% 100%; }
+.w-count-pod::before { left: 4px; } .w-count-pod::after { right: 4px; }
+.w-count.is-woke .w-count-pod { background: linear-gradient(160deg, #ffd99c, #ffb04f 72%); }
+.w-count.is-woke .w-count-pod::before, .w-count.is-woke .w-count-pod::after { top: 6px; width: 3.5px; height: 3.5px; border: 0; border-radius: 50%; background: var(--w-ink); }
+
+/* a thesis written down during the year: its pod drops in wearing it, never during a fire */
+.w-tag {
+  position: absolute; left: 0; top: 0; z-index: 3; max-width: 330px; padding: 6px 11px 7px; border-radius: 12px; pointer-events: none;
+  background: #fffdfb; color: var(--w-ink); font: 600 13px/1.2 var(--w-font); letter-spacing: -.005em;
+  box-shadow: 0 10px 22px -12px rgba(28, 23, 71, .75);
+  opacity: 0; visibility: hidden; will-change: transform, opacity;
+}
+.w-tag::after { content: ""; position: absolute; left: var(--w-tx, 50%); bottom: -4px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 2px; background: inherit; transform: rotate(45deg); }
+.w-tag.is-below::after { bottom: auto; top: -4px; }
+.w-tag-in { position: relative; display: block; text-wrap: pretty; }
+.w-tag b { font-weight: 800; color: var(--w-coral-ink); }
+/* a near miss, or a thesis written down today: the whole thesis, on up to two lines */
+.w-tag.is-forced { z-index: 4; padding: 7px 12px 8px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 2px rgba(255, 255, 255, .55), 0 12px 26px -12px rgba(28, 23, 71, .8); }
+.w-tag.is-forced .w-tag-in { white-space: normal; overflow: visible; text-wrap: pretty; }
+.w-tag.is-new { box-shadow: 0 0 0 2.5px var(--w-amber), 0 12px 26px -12px rgba(28, 23, 71, .8); }
+.w-new { display: block; margin-bottom: 2px; font: 500 12px/1.2 var(--w-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--w-amber-ink); }
+/* the end of the year: a label on each pod that woke */
+.w-chip {
+  position: absolute; left: 0; top: 0; z-index: 3; display: flex; align-items: center; gap: 5px; padding: 4px 6px 4px 10px; border-radius: 999px; pointer-events: none;
+  background: #fffdfb; color: var(--w-ink); font: 700 13px/1.2 var(--w-font); white-space: nowrap; box-shadow: 0 10px 22px -12px rgba(28, 23, 71, .75);
+  opacity: 0; visibility: hidden; will-change: transform, opacity;
+}
+.w-chip i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: #fff; background: var(--w-ok); }
+.w-chip i.is-no { background: #e0364d; }
+.w-chip svg { width: 12px; height: 12px; }
+
+/* the news: Ushko sits on it; the date, the latest headline, and what it matched */
+.w-ticker {
+  position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 5; height: 66px; border-radius: 18px;
+  background: rgba(255, 255, 255, .82); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 14px 30px -18px rgba(28, 23, 71, .55);
+}
+.w-date {
+  position: absolute; left: 14px; top: -13px; height: 26px; padding: 0 11px; border-radius: 999px;
+  font: 500 13px/26px var(--w-mono); letter-spacing: .01em; color: #fff; background: var(--w-ink); white-space: nowrap;
+  font-variant-numeric: tabular-nums; box-shadow: 0 6px 14px -8px rgba(28, 23, 71, .8);
+  transition: box-shadow .25s var(--w-ease);
+}
+.w-date.is-hot { box-shadow: 0 0 0 2.5px var(--w-coral), 0 0 0 7px rgba(255, 84, 104, .25), 0 6px 14px -8px rgba(28, 23, 71, .8); }
+.w-name {
+  position: absolute; left: 0; top: -13px; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px;
+  font: 700 13px/1 var(--w-font); letter-spacing: -.005em; color: var(--w-ink); background: #fff; white-space: nowrap;
+  box-shadow: 0 6px 14px -8px rgba(28, 23, 71, .7), inset 0 0 0 1px rgba(28, 23, 71, .08);
+}
+.w-name::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--w-coral); }
+.w-name { transition: opacity .2s; }
+/* Ushko's soft shadow where it sits on the ticker */
+.w-seat { position: absolute; top: 0; height: 12px; pointer-events: none; background: radial-gradient(50% 100% at 50% 0, rgba(28, 23, 71, .26), rgba(28, 23, 71, 0)); }
+/* the broker: only the risk engine's tickets ever arrive here */
+.w-broker {
+  position: absolute; right: 14px; top: -13px; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px;
+  font: 700 13px/1 var(--w-font); color: var(--w-ink); background: #fff; white-space: nowrap; visibility: hidden; opacity: 0;
+  box-shadow: 0 6px 14px -8px rgba(28, 23, 71, .7), inset 0 0 0 1px rgba(28, 23, 71, .12);
+  transition: background-color .25s, box-shadow .25s;
+}
+.w-broker i { display: grid; color: var(--w-ink-2); }
+.w-broker svg { width: 14px; height: 14px; }
+.w-bk-s { font-weight: 800; }
+.w-broker.is-filled { background: #e3f6ec; box-shadow: 0 0 0 2px var(--w-ok), 0 6px 14px -8px rgba(28, 23, 71, .7); }
+.w-broker.is-filled .w-bk-s, .w-broker.is-filled i { color: #0b6b40; }
+.w-broker.is-empty { color: var(--w-ink-2); background: #f1f0f6; }
+.w-broker.is-empty .w-bk-s { font-weight: 600; }
+
+/* the risk engine: plain code, the only part with the broker's keys */
+.w-gate {
+  position: absolute; left: 0; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 9px; border-radius: 9px;
+  font: 700 13px/1 var(--w-font); color: #fff; background: var(--w-ink); white-space: nowrap; pointer-events: none; visibility: hidden; opacity: 0;
+  box-shadow: 0 10px 20px -10px rgba(28, 23, 71, .8); will-change: transform, opacity; transition: box-shadow .2s, background-color .2s;
+}
+.w-gate i { display: grid; }
+.w-gate svg { width: 13px; height: 13px; }
+.w-gate.is-over { z-index: 7; }
+.w-gate.is-ok { box-shadow: 0 0 0 3px #3ccf8a, 0 10px 20px -10px rgba(28, 23, 71, .8); }
+.w-gate.is-warn { box-shadow: 0 0 0 3px var(--w-amber), 0 10px 20px -10px rgba(28, 23, 71, .8); }
+.w-gate.is-no { box-shadow: 0 0 0 3px var(--w-coral), 0 10px 20px -10px rgba(28, 23, 71, .8); }
+/* the order ticket the agent proposes */
+.w-ticket {
+  position: absolute; left: 0; top: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; padding: 5px 10px 5px; border-radius: 7px;
+  font: 500 12px/1.25 var(--w-mono); color: var(--w-ink); background: #fffdfb; white-space: nowrap; pointer-events: none; visibility: hidden; opacity: 0;
+  box-shadow: inset 0 0 0 1px rgba(28, 23, 71, .14), 0 10px 18px -10px rgba(28, 23, 71, .7); will-change: transform, opacity;
+}
+.w-tk-ord { font-weight: 500; letter-spacing: .02em; }
+.w-tk-x { display: none; color: #0b6b40; }
+.w-ticket.is-sltp .w-tk-x { display: block; }
+.w-ticket.is-resized .w-tk-ord { color: #8f4f00; }
+.w-tk-stamp { position: absolute; right: -9px; top: -9px; display: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #e0364d; color: #fff; box-shadow: 0 0 0 2px #fff; }
+.w-tk-stamp svg { width: 13px; height: 13px; }
+.w-ticket.is-stamped .w-tk-stamp { display: grid; }
+.w-ticket.is-stamped .w-tk-ord { text-decoration: line-through 2px var(--w-coral-ink); color: var(--w-ink-2); }
+.w-news { position: absolute; inset: 15px 16px 9px; overflow: hidden; }
+.w-line { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; opacity: 0; will-change: transform, opacity; }
+.w-hl {
+  font: 600 16px/1.25 var(--w-font); letter-spacing: -.01em; color: var(--w-ink);
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.w-sub { font: 500 12px/1.3 var(--w-mono); color: var(--w-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-line.is-hot .w-hl { font-weight: 800; }
+.w-line.is-hot .w-sub { color: var(--w-coral-ink); }
+.w-line.is-hot .w-sub b { font-weight: 500; letter-spacing: .05em; }
+.w-line.is-end .w-sub { color: var(--w-ink); }
+.w-line.is-end .w-hl { font-weight: 800; }
+.w-line.is-next .w-hl { font-weight: 800; }
+.w-line.is-next .w-sub { color: var(--w-coral-ink); font-weight: 500; }
+.w-line.w-measure { inset: 0 0 auto 0; visibility: hidden; pointer-events: none; }
+
+/* the card of the one thesis that fired */
+.w-card {
+  position: absolute; left: 0; top: 0; z-index: 6; padding: 17px 20px 15px; border-radius: 22px;
+  background: var(--w-paper); color: var(--w-ink);
+  box-shadow: 0 0 0 1px rgba(28, 23, 71, .06), 0 0 0 7px rgba(255, 255, 255, .26), 0 34px 60px -26px rgba(40, 20, 110, .65);
+  opacity: 0; visibility: hidden; will-change: transform, opacity;
+}
+.w-card::before { content: ""; position: absolute; left: -8px; top: var(--w-tail, 50%); width: 18px; height: 18px; margin-top: -9px; border-radius: 4px; background: inherit; transform: rotate(45deg); }
+.w-card.is-down::before { display: none; }
+.w-nw { white-space: nowrap; }
+.w-card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; font: 500 12px/1.3 var(--w-mono); color: var(--w-ink-2); text-transform: uppercase; letter-spacing: .03em; }
+.w-card-top b { color: var(--w-ink); font-weight: 500; }
+.w-when-n { display: none; }
+.wall.is-narrow .w-when { display: none; }
+.wall.is-narrow .w-when-n { display: inline; }
+.wall.is-narrow .w-kicker.is-auto { display: none; }
+.w-card-top b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--w-amber); box-shadow: 0 0 0 3px rgba(255, 176, 79, .28); vertical-align: 1px; }
+.w-kicker { margin-top: 9px !important; padding: 1px 0 1px 10px; border-left: 3px solid var(--w-coral); font: 700 15px/1.3 var(--w-font); letter-spacing: -.01em; color: var(--w-coral-ink); text-wrap: pretty; }
+.w-if { margin-top: 10px !important; font: 600 19px/1.27 var(--w-font); letter-spacing: -.012em; text-wrap: pretty; }
+.w-if b { display: inline-block; margin-right: 8px; padding: 4px 7px 3px; border-radius: 7px; background: rgba(255, 84, 104, .14); font: 800 12px/1 var(--w-font); color: var(--w-coral-ink); vertical-align: .22em; letter-spacing: .08em; }
+.w-then { margin-top: 6px !important; font: 800 27px/1.12 var(--w-font); letter-spacing: -.025em; text-wrap: balance; }
+.w-then b { display: inline-block; margin-right: 8px; font: 800 1em/1 var(--w-font); color: var(--w-coral-ink); }
+.w-then span { background: linear-gradient(transparent 60%, rgba(255, 176, 79, .62) 60%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.w-ticks { list-style: none; margin-top: 14px !important; padding-top: 3px !important; border-top: 1px solid rgba(28, 23, 71, .1); transition: border-color .2s; }
+/* each tick row grows in from nothing (grid rows 0fr -> 1fr, set by wall.js), so the card never shows an empty block */
+.w-tick { display: grid; grid-template-rows: 0fr; opacity: 0; font: 500 15px/1.3 var(--w-font); }
+.w-tick-in { min-height: 0; overflow: hidden; }
+.w-tick-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 10px; align-items: start; padding-top: 8px; }
+.w-tick-row > span { padding-top: 1px; text-wrap: pretty; }
+.w-tick b { font-weight: 700; }
+.w-tick i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--w-ok); color: #fff; will-change: transform; }
+.w-tick i svg { width: 14px; height: 14px; }
+.w-tick.is-warn i { background: var(--w-amber); color: var(--w-ink); }
+.w-tick.is-no i { background: var(--w-coral); color: var(--w-ink); }
+.w-tick.is-dot i { background: #e2e0ec; color: var(--w-ink-2); }
+.w-facts { grid-column: 2; list-style: none; margin-top: 3px !important; font: 500 12px/1.45 var(--w-mono); color: var(--w-ink-2); }
+.w-card.is-tight .w-facts, .wall.is-narrow .w-facts, .w-card.is-tighter .w-detail { display: none; }
+.w-order { text-decoration-thickness: 2px; text-decoration-color: var(--w-coral-ink); }
+.w-order.is-struck { text-decoration-line: line-through; color: var(--w-ink-2); }
+/* "Nothing sent": loud */
+.w-tick.is-nothing .w-tick-row { margin-top: 6px; padding: 6px 10px 6px 6px; border-radius: 12px; background: rgba(255, 84, 104, .14); }
+.w-tick.is-nothing i { background: var(--w-coral); color: var(--w-ink); }
+.w-tick.is-nothing span { font-weight: 800; font-size: 1.08em; color: var(--w-coral-ink); }
+.w-card.is-dead .w-then span { background: linear-gradient(transparent 60%, rgba(28, 23, 71, .12) 60%); }
+.w-card.is-dead .w-if b { background: rgba(28, 23, 71, .08); color: var(--w-ink-2); }
+.w-card.is-dead .w-then b { color: var(--w-ink-2); }
+.w-card.is-dead .w-card-top b::before { background: #b9b6cc; box-shadow: 0 0 0 3px rgba(28, 23, 71, .1); }
+
+/* hover or tap a pod: its thesis */
+.w-tip {
+  position: absolute; left: 0; top: 0; z-index: 8; max-width: 250px; padding: 10px 13px 11px; border-radius: 14px; pointer-events: none;
+  background: var(--w-ink); color: #fff; font: 500 14px/1.35 var(--w-font);
+  box-shadow: 0 16px 30px -14px rgba(28, 23, 71, .7); opacity: 0; visibility: hidden; transition: opacity .15s;
+}
+.w-tip.is-on { opacity: 1; visibility: visible; }
+.w-tip-tag { display: block; margin-bottom: 4px; font: 500 12px/1.2 var(--w-mono); color: var(--w-lilac-2); text-transform: uppercase; letter-spacing: .04em; }
+.w-tip b { font-weight: 700; color: var(--w-amber-2); }
+
+/* over the picture's top right corner (outside the picture's role=img): skip or replay the intro, and stop it all */
+.w-ctl { position: absolute; top: 8px; right: 8px; z-index: 7; display: flex; align-items: center; gap: 10px; }
+.w-btn {
+  position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, .86); color: var(--w-ink); cursor: pointer;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 10px 22px -14px rgba(28, 23, 71, .6);
+}
+.w-btn:hover { background: #fff; }
+.w-btn:focus-visible { outline: 3px solid var(--w-ink); outline-offset: 3px; box-shadow: 0 0 0 6px #fff; }
+.w-btn svg { width: 15px; height: 15px; }
+.w-skip {
+  display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(28, 23, 71, .34); color: #fff; font: 700 14px/1 var(--w-font); letter-spacing: -.005em; white-space: nowrap;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .32);
+}
+.w-skip[hidden] { display: none; }
+.w-skip:hover { background: rgba(28, 23, 71, .5); }
+.w-skip:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.w-skip svg { flex: none; width: 15px; height: 15px; }
+/* after the intro: "Replay intro" is only a quiet link beside the Pause button */
+.w-skip.is-replay {
+  gap: 6px; padding: 0 4px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  color: rgba(255, 255, 255, .88); font-weight: 600; font-size: 13.5px; text-shadow: 0 1px 8px rgba(40, 30, 140, .45);
+}
+.w-skip.is-replay span { text-decoration: underline 1.5px rgba(255, 255, 255, .55); text-underline-offset: 3px; }
+.w-skip.is-replay:hover { background: none; color: #fff; }
+.w-skip.is-replay:hover span { text-decoration-color: #fff; }
+.w-skip.is-replay svg { width: 14px; height: 14px; }
+
+/* the intro: three big lines, one at a time, centred over the field (their places come from wall.js) */
+.w-ibig { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.w-iline {
+  position: absolute; left: 0; top: 0; margin: 0; text-align: center; text-wrap: balance; transform-origin: 0 0;
+  font: 800 40px/1.02 var(--w-font); letter-spacing: -.03em; color: #fff;
+  text-shadow: 0 6px 40px rgba(40, 30, 140, .5), 0 2px 10px rgba(40, 30, 140, .3);
+  opacity: 0; visibility: hidden; will-change: transform, opacity;
+}
+/* a big line's one-line copy, set as the page's heading is (wall.js copies its size and spacing) */
+.w-iline.is-sm { width: auto; white-space: nowrap; text-align: left; text-shadow: 0 4px 24px rgba(40, 30, 140, .45); will-change: opacity, transform; }
+/* the punchline, amber, with a deeper shadow under it so it reads as well as the white lines */
+.w-iline.is-key { color: var(--w-amber-2); text-shadow: 0 2px 18px rgba(40, 30, 140, .62), 0 0 2px rgba(40, 30, 140, .4), 0 6px 40px rgba(40, 30, 140, .45); }
+/* ...and the intro's two theses, each in a label under its pod */
+.w-itag {
+  position: absolute; left: 0; top: 0; z-index: 4; max-width: 340px; padding: 10px 15px 12px; border-radius: 16px; pointer-events: none;
+  background: #fffdfb; color: var(--w-ink); font: 600 17px/1.28 var(--w-font); letter-spacing: -.01em; text-wrap: pretty;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .5), 0 18px 34px -14px rgba(28, 23, 71, .8);
+  opacity: 0; visibility: hidden; will-change: transform, opacity;
+}
+.w-itag::after { content: ""; position: absolute; left: var(--w-tx, 50%); top: -5px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 2px; background: inherit; transform: rotate(45deg); }
+.w-itag-k { position: relative; display: block; margin-bottom: 4px; font: 500 12px/1.2 var(--w-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--w-ink-2); }
+.w-itag-t { position: relative; display: block; }
+.w-itag b { font-weight: 800; color: var(--w-coral-ink); }
+
+.w-debug { position: absolute; left: 8px; right: 8px; top: 60px; z-index: 9; padding: 4px 8px; border-radius: 8px; background: rgba(28, 23, 71, .85); color: #fff; font: 500 12px/1.3 var(--w-mono); pointer-events: none; }
+
+/* phones */
+.wall.is-narrow .w-count { left: 6px; top: 6px; font-size: 13px; padding: 6px 12px 6px 8px; }
+.wall.is-narrow .w-ticker { left: 4px; right: 4px; bottom: 4px; border-radius: 16px; }
+.wall.is-narrow .w-news { inset: 16px 13px 9px; }
+.wall.is-narrow .w-hl { font-size: 14.5px; }
+.w-ss { display: none; }
+.wall.is-narrow .w-sl { display: none; }
+.wall.is-narrow .w-ss { display: inline; }
+.wall.is-narrow .w-sub { font-size: 11.5px; }
+.wall.is-narrow .w-broker.is-empty .w-bk-s { display: none; }
+.wall.is-narrow .w-tag { padding: 5px 10px 6px; font-size: 12.5px; }
+.wall.is-narrow .w-card { padding: 11px 12px 10px; border-radius: 18px; }
+.wall.is-narrow .w-card-top { gap: 2px 8px; letter-spacing: 0; }
+.wall.is-narrow .w-card-top b::before { width: 6px; height: 6px; margin-right: 5px; box-shadow: 0 0 0 2px rgba(255, 176, 79, .28); }
+.wall.is-narrow .w-kicker { margin-top: 7px !important; font-size: 13.5px; }
+.wall.is-narrow .w-if { margin-top: 6px !important; font-size: 15px; line-height: 1.25; }
+.wall.is-narrow .w-if b { padding: 3px 6px 2px; }
+.wall.is-narrow .w-then { margin-top: 3px !important; font-size: 19px; }
+.wall.is-narrow .w-ticks { margin-top: 8px !important; padding-top: 0 !important; }
+.wall.is-narrow .w-tick { font-size: 13px; line-height: 1.27; }
+.wall.is-narrow .w-tick-row { grid-template-columns: 20px minmax(0, 1fr); gap: 0 8px; padding-top: 5px; }
+.wall.is-narrow .w-tick i { width: 20px; height: 20px; }
+.wall.is-narrow .w-tick i svg { width: 13px; height: 13px; }
+.wall.is-narrow .w-tick.is-nothing .w-tick-row { padding: 5px 8px 5px 5px; }
+.wall.is-narrow .w-nth { display: none; }
+.wall.is-narrow .w-broker { right: 10px; font-size: 12.5px; }
+.wall.is-narrow .w-gate { font-size: 12.5px; height: 26px; }
+.wall.is-narrow .w-tag.is-forced { font-size: 13px; }
+.wall.is-narrow .w-ctl { top: 6px; right: 6px; gap: 8px; }
+.wall.is-narrow .w-skip { height: 44px; padding: 0 14px; font-size: 13.5px; }
+/* phones: after the intro, just the replay icon in a quiet 44 px circle (its name is its aria-label) */
+.wall.is-narrow .w-skip.is-replay { width: 44px; padding: 0; justify-content: center; background: rgba(28, 23, 71, .22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.wall.is-narrow .w-skip.is-replay:hover { background: rgba(28, 23, 71, .36); }
+.wall.is-narrow .w-skip.is-replay span { display: none; }
+.wall.is-narrow .w-skip.is-replay svg { width: 16px; height: 16px; }
+.wall.is-narrow .w-itag { padding: 8px 12px 10px; border-radius: 14px; font-size: 15px; }
+.wall.is-narrow .w-itag-k { font-size: 11px; }
+/* (the amber of the page's small heading on phones, so "Ushko does." lands in the same colour) */
+.wall.is-narrow .w-iline.is-key { color: #ffe2b8; }
+.wall.is-still .w-ctl { display: none; }
+
+/* the whole screen: the page sets --wall-top / --wall-side (where its header row sits) and the
+   ticker is no wider than a headline needs, centred under Ushko */
+.wall.is-full { min-height: 0; gap: 0; }
+.wall.is-full .w-ctl { top: var(--wall-top, 16px); right: var(--wall-side, 40px); }
+.wall.is-full .w-ticker { left: max(var(--wall-side, 40px), 50% - 440px); right: max(var(--wall-side, 40px), 50% - 440px); bottom: 8px; }
+.wall.is-full.is-narrow .w-ticker { left: 6px; right: 6px; bottom: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wall .w-tip, .wall .w-date, .wall .w-name, .wall .w-broker, .wall .w-gate, .wall .w-ticks { transition: none; }
+}
+.w-itag.is-above::after { top: auto; bottom: -5px; }
+/* (beside its pod, on a short screen: the pointer on the side that faces it) */
+.w-itag.is-r::after, .w-itag.is-l::after { top: calc(50% - 5.5px); margin-left: 0; }
+.w-itag.is-r::after { left: -5px; }
+.w-itag.is-l::after { left: auto; right: -5px; }
+.w-card.is-tightest .w-kicker { display: none; }

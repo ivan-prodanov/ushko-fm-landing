@@ -3,137 +3,264 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ushko — the Ear of Your Agent Farm</title>
-<meta name="description" content="Ushko watches the builds, reviews and tickets your agents are waiting on, so they get on with the next job and hear the news the moment it lands.">
-<meta name="theme-color" content="#5d63e6">
-<meta property="og:title" content="Ushko — agents should work, not wait">
-<meta property="og:description" content="Agents hand Ushko the wait and get on with the next job. Ushko listens, and brings the news back the moment it lands.">
+<title>Ushko · You already know what you’d do. You just don’t know when. Ushko does.</title>
+<meta name="description" content="You already know what you’d do. You just don’t know when. Ushko does: it watches the news for every thesis you write down, and wakes the one agent whose moment has come.">
+<meta name="theme-color" content="#4b4ed6">
+<!-- share card: og.png (1200 x 630, captured from og-card.html?fire=3 with reduced motion); crawlers need the absolute URL where it is deployed -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="You already know what you’d do. You just don’t know when. Ushko does.">
+<meta property="og:description" content="Ushko watches the news for every thesis you write down, and wakes the one agent whose moment has come.">
+<meta property="og:image" content="https://ushko.fm/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="“You already know what you’d do. You just don’t know when. Ushko does.” beside a wall of sleeping pods; one, amber and awake, holds the thesis: if Nvidia reinstates Jensen Huang as CEO, evaluate buying NVDA. Woken by Trump’s post before the board acted, its agent bought; the order went through the risk engine, resized to 1% risk, to the broker.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%235d63e6'/><stop offset='1' stop-color='%23ff9a8a'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><rect x='8' y='10' width='16' height='13' rx='5' fill='%23fff'/><circle cx='13' cy='16' r='1.6' fill='%231c1747'/><circle cx='19' cy='16' r='1.6' fill='%231c1747'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
-<link rel="stylesheet" href="landing.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%235d63e6'/><stop offset='1' stop-color='%23ff9a8a'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><rect x='8' y='10' width='16' height='13' rx='5' fill='%23fff'/><circle cx='13' cy='16' r='1.6' fill='%231c1747'/><circle cx='19' cy='16' r='1.6' fill='%231c1747'/></svg>">
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
-</head>
-<body class="lp">
+<link rel="stylesheet" href="wall.css">
+<link rel="stylesheet" href="how.css">
+<style>
+  /* the page: one full-screen scene, then one short section under it (how.css) */
+  :root {
+    --ink: #1c1747; --ink-2: #4c4777; --ink-3: #7d78a6; --paper: #fff7f1;
+    --lilac: #9c95f2; --lilac-2: #c9c4ff; --awake: #ffb04f; --awake-2: #ffd59e; --coral: #ff5468;
+    --font: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
+    /* the header row: the wordmark on the left, the wall's buttons on the right, on one line */
+    --side: 40px; --head: 76px;
+    --wall-side: var(--side); --wall-top: calc((var(--head) - 44px) / 2);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; background: var(--paper); }
+  /* (pulled past the top, the page shows the sky's blue; past the bottom, the footer's paper: see the script at the end) */
+  html.at-top { background: #4b4ed6; }
+  body { margin: 0; color: var(--ink); font: 400 18px/1.5 var(--font); font-optical-sizing: auto; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  a { color: inherit; }
+  h1, p { margin: 0; }
+  /* (the outline follows each control's own shape: the round Pause button stays round) */
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
-<header class="top" id="top">
-  <div class="wrap top-inner">
-    <a class="brand" href="./" aria-label="Ushko">
-      <span class="brand-pod" aria-hidden="true"><i></i><i></i></span>
-      <span>ushko</span>
-    </a>
-    <nav class="top-links" aria-label="Sections">
-      <a href="#why">Why</a>
-      <a href="#hears">What it hears</a>
-    </nav>
-  </div>
-</header>
+  .hero { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; height: 100vh; height: 100svh; min-height: 320px; color: #fff; }
+  /* the dawn: deep blue at the top, warm where Ushko sits, at the bottom in the middle */
+  .sky {
+    position: absolute; inset: 0; z-index: -1;
+    background:
+      radial-gradient(64% 62% at 50% 100%, #ffe0c8 0%, #ffbfa8 22%, #f0a2c0 42%, #c792e4 62%, rgba(150, 125, 238, 0) 88%),
+      linear-gradient(180deg, #4b4ed6 0%, #575ce2 45%, #6360e4 100%);
+  }
+  .sky i { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .5); filter: blur(24px); }
+  .sky .c1 { width: 380px; height: 90px; left: 58%; top: 16%; opacity: .25; }
+  .sky .c2 { width: 300px; height: 80px; right: -4%; top: 56%; opacity: .4; }
+  .sky .c3 { width: 520px; height: 120px; left: 34%; bottom: -3%; opacity: .55; }
+
+  .top { position: absolute; z-index: 3; top: 0; left: 0; height: var(--head); padding: 0 var(--side); display: flex; align-items: center; pointer-events: none; }
+  .brand { pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 700 23px/1 var(--font); letter-spacing: -.04em; color: #fff; text-decoration: none; }
+  .brand:focus-visible { outline-color: #fff; border-radius: 8px; }
+  /* the ".fm" in coral, as on the system design page (a logo: exempt from text contrast, but kept bright on the blue) */
+  .brand-tld { color: #ff5468; text-shadow: 0 1px 10px rgba(28, 23, 71, .25); }
+  .brand-pod { position: relative; width: 28px; height: 24px; border-radius: 9px; background: #fff; box-shadow: 0 4px 10px -4px rgba(28, 23, 71, .4); }
+  .brand-pod i { position: absolute; top: 9px; width: 4.5px; height: 4.5px; border-radius: 50%; background: var(--ink); }
+  .brand-pod i:first-child { left: 8px; } .brand-pod i:last-child { right: 8px; }
+
+  /* the message, in its corner under the wordmark (the intro flies its three big lines into it) */
+  .message {
+    position: absolute; z-index: 2; top: calc(var(--head) + 4px); left: var(--side); max-width: calc(100% - 2 * var(--side)); pointer-events: none;
+    font-size: clamp(20px, 1.95vw, 28px); line-height: 1.12; font-weight: 800; letter-spacing: -.03em;
+    text-shadow: 0 4px 24px rgba(40, 30, 140, .45);
+  }
+  .message span { display: block; }
+  .message .key { color: var(--awake-2); }
+  /* until the intro has started, its three lines are not shown here yet (see the script in the head) */
+  .intro-wait .message span { opacity: 0; }
+
+  .stage { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
+
+  /* what is real and what is not: one thin line at the very bottom */
+  .fine { flex: none; position: relative; z-index: 2; padding: 8px var(--side) 9px; text-align: center; font: 500 12.5px/1.35 var(--font); color: var(--ink); background: rgba(255, 246, 240, .78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7); text-wrap: balance; }
+  .fine .m, .fine .s, .fine .xs { display: none; }
+  /* each clause stays whole, and its separator goes with it, so a line never ends on a dot */
+  .fine i { font-style: normal; white-space: nowrap; }
+  .fine i + i::before, .fine .ln + .ln::before { content: "· "; }
+
+  @media (max-width: 1199px) {
+    .fine .l { display: none; }
+    .fine .m { display: inline; }
+  }
+  @media (max-width: 900px) and (min-width: 641px) {
+    .fine { padding-left: 16px; padding-right: 16px; font-size: 12px; }
+    .fine .m { display: none; }
+    .fine .s { display: inline; }
+  }
+  @media (max-width: 640px) {
+    :root { --side: 16px; --head: 60px; --wall-side: 10px; }
+    .brand { font-size: 21px; }
+    .message { top: var(--head); font-size: clamp(16px, 5vw, 20px); line-height: 1.14; }
+    /* (at this size the bold lines are not "large text": a lighter amber keeps 4.5:1 on the sky) */
+    .message .key { color: #ffe2b8; }
+    .sky {
+      background:
+        radial-gradient(120% 46% at 50% 100%, #ffe0c8 0%, #ffbfa8 24%, #f0a2c0 46%, #c792e4 66%, rgba(150, 125, 238, 0) 92%),
+        linear-gradient(180deg, #4b4ed6 0%, #575ce2 45%, #6360e4 100%);
+    }
+    .fine { padding: 7px 10px 8px; font-size: 11.5px; }
+    .fine .m { display: none; }
+    .fine .s { display: inline; }
+    /* phones: two lines of two clauses each, so no line starts or ends on a dot */
+    .fine .ln { display: block; }
+    .fine .ln + .ln::before { content: none; }
+  }
+  /* a phone held sideways: a slimmer header row, a smaller heading, the small print on one line */
+  @media (max-height: 500px) and (min-width: 641px) {
+    :root { --side: 24px; --head: 52px; --wall-side: 16px; }
+    .brand { font-size: 21px; }
+    .message { top: var(--head); font-size: 17px; line-height: 1.12; }
+    .message .key { color: #ffe2b8; }
+    .fine { padding: 6px 16px 7px; font-size: 11.5px; }
+    .fine .l, .fine .m { display: none; }
+    .fine .s { display: inline; }
+  }
+  @media (max-width: 359px) {
+    .fine { font-size: 11px; }
+    .fine .s { display: none; }
+    .fine .xs { display: inline; }
+  }
+</style>
+<script>
+  // The intro flies its three lines into the heading. Until it has started, the heading's lines stay
+  // hidden, so a slow connection never shows them, takes them away, and builds them again. Not under
+  // reduced motion, nor when the page starts after the intro (?skip, ?fire=N); and after 4 s they come
+  // back whatever happens (wall.js gives them back as soon as it has mounted).
+  (function () {
+    var d = document.documentElement;
+    if ((window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) || /[?&](skip|fire=)/.test(location.search)) return;
+    d.classList.add("intro-wait");
+    setTimeout(function () { d.classList.remove("intro-wait"); }, 4000);
+  })();
+</script>
+<script src="theses.js"></script>
+<script src="wall.js" defer></script>
+</head>
+<body>
 
 <main>
-  <section class="lp-hero" id="hero">
-    <div class="sky" aria-hidden="true"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="cloud c4"></i></div>
-    <div class="wrap hero-copy">
-      <p class="eyebrow">Ушко — the Ear of Your Agent Farm</p>
-      <h1 class="title">Agents should work, not&nbsp;wait.</h1>
-      <p class="lede">Ushko watches the builds, reviews and tickets your agents are waiting on — so they get on with the next job, and hear the news the moment it lands.</p>
-      <div class="actions">
-        <a class="ghost" href="#why">See the difference</a>
-      </div>
+<div class="hero" id="hero">
+  <div class="sky" aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="c3"></i></div>
+  <header class="top">
+    <a class="brand" href="./" aria-label="ushko.fm home"><span class="brand-pod" aria-hidden="true"><i></i><i></i></span><span>ushko<span class="brand-tld">.fm</span></span></a>
+  </header>
+  <h1 class="message" id="message"><span>You already know what you’d do.</span> <span>You just don’t know when.</span> <span class="key">Ushko does.</span></h1>
+  <div class="stage" data-wall-mount data-wall-full data-wall-intro="#message"></div>
+  <div class="cue-row"><a class="cue" href="#how"><span>How it stays safe</span><i aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M6 1.8v8M2.6 6.6 6 10l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></i></a></div>
+  <p class="fine">
+    <span class="l"><i>A design, not a running system</i> <i>Real 2026 headlines, shown for illustration</i> <i>The theses are hypotheticals, not investment advice</i> <i>No affiliation with or endorsement by anyone named</i></span>
+    <span class="m"><i>A design, not a running system</i> <i>Real 2026 headlines</i> <i>Hypothetical theses, not investment advice</i> <i>No affiliation with or endorsement by anyone named</i></span>
+    <span class="s"><span class="ln"><i>A design, not a running system</i> <i>Real 2026 headlines</i></span> <span class="ln"><i>Hypothetical theses, not advice</i> <i>No affiliation or endorsement</i></span></span>
+    <span class="xs"><span class="ln"><i>Only a design</i> <i>Hypothetical theses, not advice</i></span> <span class="ln"><i>Real 2026 headlines</i> <i>No affiliation or endorsement</i></span></span>
+  </p>
+</div>
+
+<section class="how" id="how" aria-labelledby="how-title">
+  <div class="how-in">
+    <div class="how-head" data-reveal>
+      <p class="how-eyebrow">How it stays safe</p>
+      <h2 id="how-title"><span>Agents decide.</span> <span class="key">Code enforces.</span></h2>
+      <p class="how-lede">An AI agent reads the news and proposes; plain code decides when it wakes and what reaches the broker.</p>
     </div>
 
-    <div class="stage" id="stage">
-      <canvas id="farm" aria-hidden="true"></canvas>
-      <div class="tags" id="tags" aria-hidden="true"></div>
-      <div class="fallback" aria-hidden="true">
-        <span class="pod working"><i></i><i></i></span><span class="pod working j-amber" style="--d:-1.1s"><i></i><i></i></span><span class="pod back"><i></i><i></i></span><span class="pod working j-teal" style="--d:-2.3s"><i></i><i></i></span><span class="pod working j-plum" style="--d:-.6s"><i></i><i></i></span>
-      </div>
+    <div class="flow">
+      <ol class="steps" aria-label="The path a piece of news takes">
+        <li class="step step-news" data-reveal>
+          <span class="mk mk-news" aria-hidden="true"><span class="mk-paper"><b></b><i></i><i></i></span></span>
+          <h3>News</h3>
+          <p>A new headline lands.</p>
+        </li>
+        <li class="step step-ushko" data-reveal style="--d:.08s">
+          <span class="mk mk-ushko" aria-hidden="true"><span class="mk-pod"></span></span>
+          <h3>Ushko <span class="tag tag-code">Plain code</span></h3>
+          <p>Wakes only the agents the news is about.</p>
+        </li>
+        <li class="step step-agent" data-reveal style="--d:.16s">
+          <span class="mk mk-agent" aria-hidden="true"><span class="mk-pod"></span></span>
+          <h3>Agent <span class="tag tag-ai">AI</span></h3>
+          <p>Reads it and decides. Most times: <q>not yet.</q> Or it proposes an order.</p>
+        </li>
+        <li class="step step-risk" data-reveal style="--d:.24s">
+          <span class="mk mk-risk" aria-hidden="true"><span class="mk-gate"><svg viewBox="0 0 16 16"><rect x="2.5" y="7" width="11" height="7.5" rx="2" fill="currentColor"/><path d="M5 7V5.2a3 3 0 0 1 6 0V7" fill="none" stroke="currentColor" stroke-width="1.9"/></svg></span></span>
+          <h3>Risk engine <span class="tag tag-code">Plain code</span></h3>
+          <p>Hard limits. Accepts, resizes or rejects. The only key to the broker.</p>
+        </li>
+        <li class="step step-broker" data-reveal style="--d:.32s">
+          <span class="mk mk-broker" aria-hidden="true"><span class="mk-bank"><svg viewBox="0 0 16 16"><path d="M3.2 8.4 6.6 11.6 12.8 4.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          <h3>Broker</h3>
+          <p>Fills the order, with its stop-loss and take-profit resting.</p>
+        </li>
+      </ol>
+
+      <ul class="rules" aria-label="Two rules the path keeps">
+        <li class="rule rule-wake" data-reveal>
+          <p class="rule-k">Ushko</p>
+          <h3>Code, not an AI, decides when agents wake.</h3>
+          <p>Each agent asks to be woken for news on its subject, then sleeps. Nothing else starts it.</p>
+        </li>
+        <li class="rule rule-keys" data-reveal style="--d:.08s">
+          <p class="rule-k">Risk engine · Broker</p>
+          <h3>Agents never touch the broker.</h3>
+          <p>They hold no keys. Only the risk engine does, and no agent can change its limits.</p>
+        </li>
+      </ul>
     </div>
 
-    <ol class="legend" id="legend" aria-label="What you are watching">
-      <li data-step="0"><span class="n">1</span><span><b>Hand off the wait</b> to Ushko</span></li>
-      <li data-step="1"><span class="n">2</span><span><b>Keep working</b> on the next job</span></li>
-      <li data-step="2"><span class="n">3</span><span><b>Get the news</b> the moment it lands</span></li>
-    </ol>
-  </section>
-
-  <section class="lp-why" id="why">
-    <div class="wrap">
-      <h2 class="h2 reveal">Same hour. Four jobs instead of&nbsp;one.</h2>
-      <p class="sub reveal">A build takes an hour. A review takes a day. Ushko does the waiting, so the agent can do the work.</p>
-      <div class="hour reveal" id="hour" role="img" aria-label="One hour of one agent’s time. Without Ushko it starts a build, waits forty minutes for it, then fixes it: one job done. With Ushko it finishes three other jobs while the build runs, then fixes it: four jobs done.">
-        <div class="lane lane-without">
-          <div class="lane-head"><span class="pod waiting sm"><i></i><i></i></span><span>Without Ushko</span></div>
-          <div class="track">
-            <span class="blk" style="--s:0;--e:10;--c:var(--gerrit)"><span>Push</span></span>
-            <span class="blk wait" style="--s:10;--e:50"><i class="spin"></i><span>Waiting for build #212…</span></span>
-            <span class="blk fix" style="--s:50;--e:60" data-done><span>Fix it</span></span>
-            <span class="fog"></span>
-          </div>
-          <p class="lane-count"><b data-count>0</b> <span data-unit>jobs done</span></p>
-        </div>
-        <div class="lane lane-with">
-          <div class="lane-head"><span class="pod working sm"><i></i><i></i></span><span>With Ushko</span></div>
-          <div class="track">
-            <span class="blk" style="--s:0;--e:10;--c:var(--gerrit)"><span>Push</span></span>
-            <span class="blk" style="--s:10;--e:23;--c:var(--jira)" data-done><span>OSW-1488</span></span>
-            <span class="blk" style="--s:23;--e:37;--c:var(--jenkins)" data-done><span>OSW-1491</span></span>
-            <span class="blk" style="--s:37;--e:50;--c:var(--plum)" data-done><span>OSW-1493</span></span>
-            <span class="blk fix" style="--s:50;--e:60" data-done><span>Fix it</span></span>
-            <span class="ping" style="--s:50"><b>Ushko</b> Build #212 failed</span>
-            <span class="fog"></span>
-          </div>
-          <p class="lane-count"><b data-count>0</b> <span data-unit>jobs done</span></p>
-        </div>
-        <div class="scale" aria-hidden="true">
-          <span>0</span><span>15</span><span>30</span><span>45</span><span>60 min</span>
-          <b class="now" data-clock>0 min</b>
-        </div>
+    <div class="journal" data-reveal>
+      <ol class="tape" aria-label="One day in the journal">
+        <li>headline in</li>
+        <li>1 agent woken</li>
+        <li>order proposed</li>
+        <li>resized</li>
+        <li>filled</li>
+      </ol>
+      <div class="journal-t">
+        <p class="rule-k">Journal</p>
+        <h3>Everything is recorded, and trust is earned.</h3>
       </div>
+      <p>Every input, decision and fill goes into a journal no one can quietly edit, so any day can be replayed. A strategy runs on past data, then live with no real money, and only then for real.</p>
     </div>
-  </section>
-
-  <section class="lp-hears" id="hears">
-    <div class="wrap">
-      <h2 class="h2 reveal">It hears three things.</h2>
-      <div class="sources">
-        <article class="source s-jenkins reveal">
-          <span class="s-shape" aria-hidden="true"></span>
-          <h3>Jenkins</h3>
-          <p>Tells the agent the moment its build ends — and what failed.</p>
-        </article>
-        <article class="source s-gerrit reveal">
-          <span class="s-shape" aria-hidden="true"></span>
-          <h3>Gerrit</h3>
-          <p>Tells it once the reviewers are done — not after every comment.</p>
-        </article>
-        <article class="source s-jira reveal">
-          <span class="s-shape" aria-hidden="true"></span>
-          <h3>Jira</h3>
-          <p>Tells it when a ticket is assigned, or a question gets an answer.</p>
-        </article>
-      </div>
-      <p class="small-print reveal">An agent’s own pushes never interrupt it. Every message is kept, word for word.</p>
-    </div>
-  </section>
-
-  <section class="lp-end">
-    <div class="wrap end reveal">
-      <div class="row-of-pods" aria-hidden="true">
-        <span class="pod working j-teal" style="--d:-.4s"><i></i><i></i></span><span class="pod working" style="--d:-2s"><i></i><i></i></span><span class="pod back hop"><i></i><i></i></span><span class="pod working j-amber" style="--d:-1.3s"><i></i><i></i></span><span class="pod working j-plum" style="--d:-2.7s"><i></i><i></i></span>
-      </div>
-      <h2 class="h2">See what Ushko is watching for every agent.</h2>
-    </div>
-  </section>
+  </div>
+</section>
 </main>
 
 <footer class="foot">
-  <div class="wrap foot-inner">
-    <span class="brand brand-sm"><span class="brand-pod" aria-hidden="true"><i></i><i></i></span><span>ushko</span></span>
-    <p>Ушко is Bulgarian for “little ear”.</p>
+  <div class="foot-in">
+    <a class="brand" href="./" aria-label="ushko.fm home"><span class="brand-pod" aria-hidden="true"><i></i><i></i></span><span>ushko<span class="brand-tld">.fm</span></span></a>
+    <ul class="foot-fine">
+      <li>A design, not a running system</li>
+      <li>Real 2026 headlines, shown for illustration</li>
+      <li>The theses are hypotheticals, not investment advice</li>
+      <li>No affiliation with or endorsement by anyone named</li>
+    </ul>
   </div>
 </footer>
 
-<script type="module" src="landing.js"></script>
+<script>
+  // While the scene is on screen, the page behind it (seen when it is pulled past the top) is the sky's blue.
+  (function () {
+    var hero = document.getElementById("hero"), d = document.documentElement;
+    if (!hero || !("IntersectionObserver" in window)) return;
+    new IntersectionObserver(function (es) { d.classList.toggle("at-top", es[es.length - 1].isIntersecting); }).observe(hero);
+  })();
+  // The section's gentle reveal: each part fades up as it scrolls into view. Only with
+  // IntersectionObserver and without reduced motion; without this script everything simply shows.
+  (function () {
+    if (!("IntersectionObserver" in window) || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    var els = document.querySelectorAll("#how [data-reveal]");
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    // (parts already on screen, e.g. after a reload halfway down, show at once)
+    els.forEach(function (el) { if (el.getBoundingClientRect().top < innerHeight * 0.92) el.classList.add("is-in"); else io.observe(el); });
+    document.documentElement.classList.add("how-js");
+  })();
+</script>
 </body>
 </html>

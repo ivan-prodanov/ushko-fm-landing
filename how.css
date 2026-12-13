@@ -1,0 +1,238 @@
+/* Ushko · "How it stays safe": the one short section under the full-screen scene, and the footer.
+   The path a piece of news takes (News -> Ushko -> Agent -> Risk engine -> Broker), the three
+   principles tied to the parts they are about, and the journal under it all. Phones first: the path
+   runs down the page, with each principle right after its part; from 960 px wide it runs across,
+   with the principles under it. Uses the page's tokens (--ink, --paper, --font, --mono, ...). */
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+/* ---- the cue at the foot of the scene, between the news ticker and the small print ---- */
+.cue-row { flex: none; position: relative; z-index: 2; display: flex; justify-content: center; align-items: center; height: 40px; padding: 0 var(--side); transition: opacity .6s ease, visibility 0s; }
+/* (while the intro plays, its big lines have the stage: the cue waits, and comes in once it ends or is skipped) */
+.hero:has(.w-skip:not(.is-replay):not([hidden])) .cue-row { opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s .3s; }
+.cue {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px 0 12px; border-radius: 999px;
+  font: 600 14px/1 var(--font); letter-spacing: -.005em; color: var(--ink); text-decoration: none; white-space: nowrap;
+}
+.cue span { text-decoration: underline 1.5px rgba(28, 23, 71, .35); text-underline-offset: 3px; }
+.cue:hover span { text-decoration-color: var(--ink); }
+.cue i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, .75); box-shadow: 0 6px 14px -8px rgba(28, 23, 71, .6), inset 0 0 0 1px rgba(255, 255, 255, .9); }
+.cue svg { width: 12px; height: 12px; }
+.cue:focus-visible { outline-color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .cue i { animation: cue-bob 1.6s cubic-bezier(.45, 0, .55, 1) 3s 3; }
+}
+@keyframes cue-bob { 0%, 100% { transform: none; } 50% { transform: translateY(3px); } }
+/* a short screen (a small phone, a laptop with its browser bars): a slimmer cue */
+@media (max-height: 600px) {
+  .cue-row { height: 30px; }
+  .cue { min-height: 30px; gap: 7px; font-size: 13px; }
+  .cue i { width: 20px; height: 20px; }
+  .cue svg { width: 10px; height: 10px; }
+}
+/* a really short screen (a phone held sideways): no room to spare, the scene keeps it all */
+@media (max-height: 480px) {
+  .cue-row { display: none; }
+}
+
+/* ---- the section ---- */
+.how {
+  position: relative; padding: 64px var(--side) 72px; color: var(--ink);
+  /* the scene's dawn carries on down into paper */
+  background:
+    radial-gradient(70% 380px at 50% 0, rgba(255, 222, 200, .85) 0%, rgba(255, 222, 200, 0) 100%),
+    linear-gradient(180deg, #f3e7f1 0, var(--paper) 320px);
+}
+.how-in { max-width: 1120px; margin: 0 auto; }
+.how h2, .how h3, .how p, .how ol, .how ul { margin: 0; }
+.how ol, .how ul { padding: 0; list-style: none; }
+
+.how-head { max-width: 640px; }
+.how-eyebrow { display: flex; align-items: center; gap: 9px; font: 500 12px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.how-eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--coral); box-shadow: 0 0 0 3px rgba(255, 84, 104, .22); }
+.how h2 { margin-top: 14px; font: 800 clamp(32px, 8.4vw, 52px)/1.02 var(--font); letter-spacing: -.035em; text-wrap: balance; }
+.how h2 span { display: inline-block; }
+.how h2 .key { color: #b8203a; }
+.how-lede { margin-top: 14px !important; font: 500 clamp(17px, 4.6vw, 20px)/1.4 var(--font); letter-spacing: -.01em; color: var(--ink-2); text-wrap: pretty; }
+
+/* the marks: the same little pods and pills as in the scene */
+.mk { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 38px; }
+.mk-pod { width: 40px; height: 34px; border-radius: 12px; box-shadow: inset 0 -4px 8px rgba(28, 23, 71, .12), 0 10px 18px -10px rgba(28, 23, 71, .55); }
+.mk-pod::before, .mk-pod::after { content: ""; position: absolute; top: 14px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+.mk-pod::before { left: 13px; } .mk-pod::after { right: 13px; }
+.mk-ushko .mk-pod { background: linear-gradient(170deg, #ff8a97, #ff5468 60%, #f0405a); }
+.mk-agent .mk-pod { background: linear-gradient(170deg, #ffd99c, #ffb04f 70%); }
+.mk-news .mk-paper { width: 40px; height: 30px; padding: 7px 7px 0; border-radius: 9px; background: #fff; box-shadow: inset 0 0 0 1px rgba(28, 23, 71, .1), 0 10px 18px -10px rgba(28, 23, 71, .55); }
+.mk-paper b, .mk-paper i { display: block; height: 4px; border-radius: 2px; background: var(--ink); }
+.mk-paper i { width: 70%; margin-top: 4px; background: #c9c4ff; }
+.mk-paper i + i { width: 48%; }
+.mk-risk .mk-gate { display: grid; place-items: center; width: 40px; height: 34px; border-radius: 10px; color: #fff; background: var(--ink); box-shadow: 0 10px 18px -10px rgba(28, 23, 71, .8); }
+.mk-broker .mk-bank { display: grid; place-items: center; width: 40px; height: 34px; border-radius: 999px; color: #0b6b40; background: #e3f6ec; box-shadow: 0 0 0 2px #1fbf75, 0 10px 18px -10px rgba(28, 23, 71, .6); }
+.mk svg { width: 17px; height: 17px; }
+
+/* what each part is made of: plain code, or the one place an AI model runs */
+.tag { display: inline-block; padding: 3px 6px 2px; border-radius: 6px; font: 500 11px/1.2 var(--mono); letter-spacing: .05em; text-transform: uppercase; vertical-align: 2px; white-space: nowrap; }
+.tag-code { color: var(--ink); background: rgba(28, 23, 71, .08); }
+.tag-ai { color: #8f4f00; background: #ffe6c2; }
+
+/* ---- the path, and the principles in it (phones: down the page) ----
+   The steps and the principles are two lists laid in one grid: the steps fill rows 1, 2, 4, 5, 6,
+   "when agents wake" sits in row 3 under Ushko, "never touch the broker" in row 7 under the broker. */
+.flow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(7, auto); margin-top: 36px; }
+.steps, .rules { grid-column: 1; grid-row: 1 / 8; display: grid; grid-template-rows: subgrid; }
+.steps > li:nth-child(1) { grid-row: 1; } .steps > li:nth-child(2) { grid-row: 2; } .steps > li:nth-child(3) { grid-row: 4; }
+.steps > li:nth-child(4) { grid-row: 5; } .steps > li:nth-child(5) { grid-row: 6; }
+.rules > li:nth-child(1) { grid-row: 3; } .rules > li:nth-child(2) { grid-row: 7; }
+/* the line the news travels along, through every mark */
+/* (it carries on past the last part, down into the journal: everything is written there) */
+.flow::before { content: ""; position: absolute; left: 21px; top: 34px; bottom: -10px; width: 2px; border-radius: 1px; background: #c9c4ff; }
+
+.step { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 16px; align-items: start; padding: 10px 0 16px; }
+.step .mk { grid-row: 1 / 3; }
+.step h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; padding-top: 6px; font: 800 19px/1.2 var(--font); letter-spacing: -.015em; }
+.step p { margin-top: 4px !important; font: 500 16px/1.4 var(--font); color: var(--ink-2); text-wrap: pretty; }
+.step p q { quotes: "\201C" "\201D"; font-weight: 700; color: var(--ink); }
+
+/* the parts the rules are about wear the rule's colour: Ushko coral, the risk engine and the broker ink,
+   and the stretch of the line from the one to the other is ink too (the only way to the broker) */
+@media (max-width: 959px) {
+  .mk-ushko .mk-pod { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #ff5468, 0 10px 18px -10px rgba(28, 23, 71, .55); }
+  .mk-risk .mk-gate { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink), 0 10px 18px -10px rgba(28, 23, 71, .8); }
+  .mk-broker .mk-bank { box-shadow: inset 0 0 0 2px #1fbf75, 0 0 0 2px #fff, 0 0 0 4px var(--ink), 0 10px 18px -10px rgba(28, 23, 71, .6); }
+  .step-risk::after { content: ""; position: absolute; left: 20px; top: 52px; bottom: -6px; width: 4px; border-radius: 2px; background: var(--ink); }
+}
+
+.rule {
+  position: relative; margin: 0 0 18px 60px; padding: 15px 17px 16px; border-radius: 18px;
+  background: #fffdfb; box-shadow: 0 0 0 1px rgba(28, 23, 71, .06), 0 22px 40px -26px rgba(40, 20, 110, .55);
+}
+/* (its pointer, up at the part it is about) */
+.rule::before { content: ""; position: absolute; left: 22px; top: -6px; width: 13px; height: 13px; border-radius: 3px; background: inherit; box-shadow: -1px -1px 0 0 rgba(28, 23, 71, .06); transform: rotate(45deg); }
+.rule-k { display: flex; align-items: center; gap: 7px; font: 500 11.5px/1.2 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); }
+.rule-k::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--ink)); }
+.rule h3 { margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--bar, var(--ink)); font: 800 19px/1.22 var(--font); letter-spacing: -.015em; text-wrap: balance; }
+.rule p:not(.rule-k) { margin-top: 8px !important; font: 500 15.5px/1.42 var(--font); color: var(--ink-2); text-wrap: pretty; }
+.rule-wake { --dot: var(--coral); --bar: var(--coral); }
+.rule-wake h3 { color: #b8203a; }
+.rule-keys { --dot: #1fbf75; --bar: var(--ink); }
+
+/* ---- the journal: under the whole path ---- */
+.journal {
+  position: relative; margin-top: 10px; padding: 16px 17px 17px; border-radius: 18px;
+  background: #fffdfb; box-shadow: 0 0 0 1px rgba(28, 23, 71, .06), 0 22px 40px -26px rgba(40, 20, 110, .55);
+}
+.journal .rule-k { --dot: var(--awake); }
+.journal h3 { margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--awake); font: 800 19px/1.22 var(--font); letter-spacing: -.015em; text-wrap: balance; }
+.journal > p { margin-top: 8px !important; font: 500 15.5px/1.42 var(--font); color: var(--ink-2); text-wrap: pretty; }
+/* one day's entries, each sealed to the one before it */
+.how .tape { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.tape li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px 4px 7px; border-radius: 8px; font: 500 12px/1.2 var(--mono); color: var(--ink); background: #f3f1fa; white-space: nowrap; }
+.tape li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--c, #9c95f2); }
+.tape li:nth-child(2) { --c: var(--coral); } .tape li:nth-child(3) { --c: var(--awake); }
+.tape li:nth-child(4) { --c: var(--ink); } .tape li:nth-child(5) { --c: #1fbf75; }
+
+/* ---- 640 px and up: a little more room ---- */
+@media (min-width: 640px) {
+  .how { padding-top: 88px; padding-bottom: 96px; }
+  .how-in { max-width: 640px; }
+  .flow { margin-top: 44px; }
+  .step p { font-size: 16.5px; }
+}
+
+/* ---- 960 px and up: the path runs across, the principles under the parts they are about ---- */
+@media (min-width: 960px) {
+  .how { padding-top: 104px; padding-bottom: 112px; }
+  .how-in { max-width: 1120px; }
+  .how-head { max-width: 760px; }
+  .how-in { --gap: 34px; }
+  .flow { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: auto auto; column-gap: var(--gap); margin-top: 56px; }
+  .flow::before { display: none; }
+  .steps, .rules { grid-column: 1 / -1; grid-template-rows: none; grid-template-columns: subgrid; }
+  .steps { grid-row: 1; } .rules { grid-row: 2; align-items: start; }
+  .steps > li:nth-child(n) { grid-row: 1; }
+  .rules > li:nth-child(n) { grid-row: 1; }
+  .rules > li:nth-child(1) { grid-column: 1 / 4; } .rules > li:nth-child(2) { grid-column: 4 / 6; }
+
+  .step {
+    grid-template-columns: minmax(0, 1fr); align-content: start; height: 100%; padding: 18px 18px 20px; border-radius: 20px;
+    background: #fffdfb; box-shadow: 0 0 0 1px rgba(28, 23, 71, .06), 0 22px 40px -26px rgba(40, 20, 110, .5);
+  }
+  .step .mk { grid-row: auto; justify-self: start; }
+  /* (each tag on its own line above its title, so all five titles and texts start level) */
+  .step h3 { flex-direction: column-reverse; justify-content: flex-start; align-items: flex-start; gap: 7px; min-height: calc(12px + 18px + 7px + 1.2em); padding-top: 12px; }
+  .step p { font-size: 15.5px; }
+  /* the arrow from each part to the next */
+  .step + .step::before {
+    content: ""; position: absolute; left: calc(-1 * var(--gap) + 7px); top: 37px; width: calc(var(--gap) - 14px); height: 2px; border-radius: 1px; background: rgba(28, 23, 71, .28);
+  }
+  .step + .step::after {
+    content: ""; position: absolute; left: -12px; top: 33px; width: 8px; height: 8px; border: solid rgba(28, 23, 71, .42); border-width: 2px 2px 0 0; transform: rotate(45deg);
+  }
+  .step-ushko { box-shadow: 0 0 0 2px #ff5468, 0 22px 40px -26px rgba(40, 20, 110, .5); }
+  .step-risk, .step-broker { box-shadow: 0 0 0 2px var(--ink), 0 22px 40px -26px rgba(40, 20, 110, .5); }
+
+  /* each principle hangs from its part(s) */
+  .rule { margin: 40px 0 0; padding: 18px 22px 20px; }
+  .rule::before { display: none; }
+  .rule::after { content: ""; position: absolute; top: -40px; height: 40px; pointer-events: none; }
+  /* under Ushko: one stem, from the middle of the three columns it spans (Ushko's own) */
+  .rule-wake::after { left: calc(50% - 1px); width: 2px; background: #ff5468; }
+  /* under the risk engine and the broker: a bracket from the middle of one to the middle of the other */
+  .rule-keys::after {
+    left: calc(25% - var(--gap) / 4); width: calc(50% + var(--gap) / 2); height: 22px; top: -40px;
+    border: 2px solid var(--ink); border-top: 0; border-radius: 0 0 10px 10px;
+  }
+  .rule-keys::before { display: block; left: calc(50% - 1px); top: -18px; width: 2px; height: 18px; border-radius: 0; background: var(--ink); box-shadow: none; transform: none; }
+  .rule-wake::before { display: block; left: calc(50% - 5px); top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #ff5468; box-shadow: none; transform: none; }
+  .rule h3 { font-size: 22px; }
+  .rule p:not(.rule-k) { font-size: 16px; max-width: 520px; }
+
+  .journal { margin-top: 28px; padding: 20px 22px 22px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0 40px; align-items: center; }
+  /* the day's entries, each under the part that wrote it */
+  .journal .tape { grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 var(--gap); margin: 0 -22px 18px; }
+  .journal .tape::before { content: ""; position: absolute; left: 40px; right: calc((100% - 4 * var(--gap)) / 5 - 24px); top: 50%; height: 2px; margin-top: -1px; background: repeating-linear-gradient(90deg, #dcd8ef 0 6px, transparent 6px 11px); }
+  .journal .tape li { position: relative; justify-self: start; margin-left: 18px; }
+  .journal h3 { font-size: 22px; margin-top: 10px; }
+  .journal > p { margin-top: 10px !important; font-size: 16px; }
+  .journal-t { align-self: start; }
+}
+
+/* (without subgrid: the same parts, one after another) */
+@supports not (grid-template-rows: subgrid) {
+  .flow { display: block; }
+  .flow::before { display: none; }
+  .steps, .rules { display: block; }
+  @media (min-width: 960px) {
+    .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap); }
+    .rules { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: var(--gap); }
+  }
+}
+
+/* ---- the gentle reveal (only with JS, only without reduced motion: see the script at the end) ---- */
+.how-js [data-reveal] { opacity: 0; transform: translateY(14px); transition: opacity .7s cubic-bezier(.2, .8, .2, 1), transform .7s cubic-bezier(.2, .8, .2, 1); transition-delay: var(--d, 0s); }
+.how-js [data-reveal].is-in { opacity: 1; transform: none; }
+@media print { .how-js [data-reveal] { opacity: 1 !important; transform: none !important; } }
+
+/* ---- the foot of the page ---- */
+.foot { padding: 28px var(--side) 34px; color: var(--ink-2); background: var(--paper); border-top: 1px solid rgba(28, 23, 71, .08); }
+.foot-in { max-width: 1120px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; }
+.foot .brand { color: var(--ink); font-size: 20px; }
+.foot .brand-tld { color: #b8203a; text-shadow: none; }
+.foot .brand-pod { width: 26px; height: 22px; border-radius: 8px; background: var(--ink); box-shadow: none; }
+.foot .brand-pod i { top: 8px; background: #fff; }
+.foot .brand-pod i:first-child { left: 7px; } .foot .brand-pod i:last-child { right: 7px; }
+.foot .brand:focus-visible { outline-color: var(--ink); }
+.foot-fine { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; font: 500 13px/1.45 var(--font); }
+.foot-fine li { display: flex; align-items: flex-start; gap: 8px; }
+.foot-fine li::before { content: ""; flex: none; width: 4px; height: 4px; margin-top: .6em; border-radius: 50%; background: #9c95f2; }
+@media (max-width: 959px) {
+  .foot-fine { flex-direction: column; }
+}
+@media (min-width: 640px) and (max-width: 959px) {
+  .foot-in { max-width: 640px; }
+}
+@media (min-width: 960px) {
+  .foot-fine { justify-content: flex-end; max-width: 760px; }
+}
