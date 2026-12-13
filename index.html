@@ -3,137 +3,233 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ushko — the Ear of Your Agent Farm</title>
-<meta name="description" content="Ushko watches the builds, reviews and tickets your agents are waiting on, so they get on with the next job and hear the news the moment it lands.">
-<meta name="theme-color" content="#5d63e6">
-<meta property="og:title" content="Ushko — agents should work, not wait">
-<meta property="og:description" content="Agents hand Ushko the wait and get on with the next job. Ushko listens, and brings the news back the moment it lands.">
+<title>ushko.fm · You don’t know when. You already know what you’d do.</title>
+<meta name="description" content="Write down every thesis you hold, and an agent keeps each one. It sleeps until news on its subject arrives, and acts only when the evidence lines up.">
+<meta name="theme-color" content="#4b4ed6">
+<link rel="canonical" href="https://ushko.fm/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ushko.fm">
+<meta property="og:url" content="https://ushko.fm/">
+<meta property="og:title" content="You don’t know when. You already know what you’d do.">
+<meta property="og:description" content="Write down every thesis you hold, and an agent keeps each one. It sleeps until news on its subject arrives, and acts only when the evidence lines up, inside hard limits.">
+<!-- the share card: og.png, 1200 × 630, the hero frozen on its climax (captured from the hero's share-card layout) -->
+<meta property="og:image" content="https://ushko.fm/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The ushko.fm wordmark over the words “You don’t know when. You already know what you’d do.”, beside a field of sleeping lilac pods, one per thesis, under a counter: 228 theses, 3 acted. One amber pod is awake: “Came true: Jensen Huang returns as Nvidia CEO”, under “The agent bought NVDA, 9½ hours before the news”. Below it, Ushko, the coral pod, sits on the news: Nov 23, 08:55 ET, “Nvidia’s board reinstates Jensen Huang as CEO”. A note under the words on the left says it is an illustrative replay of real 2026 news, a design and not a running system.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap">
 <link rel="stylesheet" href="landing.css">
+<link rel="stylesheet" href="wall.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%235d63e6'/><stop offset='1' stop-color='%23ff9a8a'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><rect x='8' y='10' width='16' height='13' rx='5' fill='%23fff'/><circle cx='13' cy='16' r='1.6' fill='%231c1747'/><circle cx='19' cy='16' r='1.6' fill='%231c1747'/></svg>">
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<script defer src="theses.js"></script>
+<script defer src="landing.js"></script>
+<script defer src="wall.js"></script>
 </head>
 <body class="lp">
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="top" id="top">
   <div class="wrap top-inner">
-    <a class="brand" href="./" aria-label="Ushko">
+    <a class="brand" href="./" aria-label="ushko.fm, home">
       <span class="brand-pod" aria-hidden="true"><i></i><i></i></span>
-      <span>ushko</span>
+      <span>ushko<span class="tld">.fm</span></span>
     </a>
     <nav class="top-links" aria-label="Sections">
-      <a href="#why">Why</a>
-      <a href="#hears">What it hears</a>
+      <a href="#year">One year</a>
+      <a href="#fires">When one acts</a>
+      <a href="#theses">Theses</a>
     </nav>
   </div>
 </header>
 
-<main>
-  <section class="lp-hero" id="hero">
-    <div class="sky" aria-hidden="true"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="cloud c4"></i></div>
-    <div class="wrap hero-copy">
-      <p class="eyebrow">Ушко — the Ear of Your Agent Farm</p>
-      <h1 class="title">Agents should work, not&nbsp;wait.</h1>
-      <p class="lede">Ushko watches the builds, reviews and tickets your agents are waiting on — so they get on with the next job, and hear the news the moment it lands.</p>
-      <div class="actions">
-        <a class="ghost" href="#why">See the difference</a>
-      </div>
-    </div>
-
-    <div class="stage" id="stage">
-      <canvas id="farm" aria-hidden="true"></canvas>
-      <div class="tags" id="tags" aria-hidden="true"></div>
-      <div class="fallback" aria-hidden="true">
-        <span class="pod working"><i></i><i></i></span><span class="pod working j-amber" style="--d:-1.1s"><i></i><i></i></span><span class="pod back"><i></i><i></i></span><span class="pod working j-teal" style="--d:-2.3s"><i></i><i></i></span><span class="pod working j-plum" style="--d:-.6s"><i></i><i></i></span>
-      </div>
-    </div>
-
-    <ol class="legend" id="legend" aria-label="What you are watching">
-      <li data-step="0"><span class="n">1</span><span><b>Hand off the wait</b> to Ushko</span></li>
-      <li data-step="1"><span class="n">2</span><span><b>Keep working</b> on the next job</span></li>
-      <li data-step="2"><span class="n">3</span><span><b>Get the news</b> the moment it lands</span></li>
-    </ol>
-  </section>
-
-  <section class="lp-why" id="why">
-    <div class="wrap">
-      <h2 class="h2 reveal">Same hour. Four jobs instead of&nbsp;one.</h2>
-      <p class="sub reveal">A build takes an hour. A review takes a day. Ushko does the waiting, so the agent can do the work.</p>
-      <div class="hour reveal" id="hour" role="img" aria-label="One hour of one agent’s time. Without Ushko it starts a build, waits forty minutes for it, then fixes it: one job done. With Ushko it finishes three other jobs while the build runs, then fixes it: four jobs done.">
-        <div class="lane lane-without">
-          <div class="lane-head"><span class="pod waiting sm"><i></i><i></i></span><span>Without Ushko</span></div>
-          <div class="track">
-            <span class="blk" style="--s:0;--e:10;--c:var(--gerrit)"><span>Push</span></span>
-            <span class="blk wait" style="--s:10;--e:50"><i class="spin"></i><span>Waiting for build #212…</span></span>
-            <span class="blk fix" style="--s:50;--e:60" data-done><span>Fix it</span></span>
-            <span class="fog"></span>
+<main id="main">
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="sky" aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="c3"></i></div>
+    <div class="wrap hero-in">
+      <p class="eyebrow">ushko.fm · a design for a trading harness</p>
+      <h1 class="title" id="hero-title">You don’t know when. <span>You already know what you’d do.</span></h1>
+      <!-- wall.js builds the animation in here, with its own description, Pause button and caption -->
+      <div class="stage" data-wall-mount>
+        <noscript>
+          <div class="wall-still" role="img" aria-label="A wall of small sleeping pods, one for each thesis. Below them sits Ushko, a bigger coral pod, and a thin coral line runs from it to the one pod that is awake.">
+            <span class="still-glow"></span>
+            <span class="still-beam"></span>
+            <span class="still-z z1">z</span><span class="still-z z2">z</span><span class="still-z z3">z</span>
+            <span class="still-pods">
+              <span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span>
+              <span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span>
+              <span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span>
+              <span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span>
+              <span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span>
+              <span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span><span class="pod asleep"><i></i><i></i></span>
+            </span>
+            <span class="pod ushko"><i></i><i></i></span>
           </div>
-          <p class="lane-count"><b data-count>0</b> <span data-unit>jobs done</span></p>
-        </div>
-        <div class="lane lane-with">
-          <div class="lane-head"><span class="pod working sm"><i></i><i></i></span><span>With Ushko</span></div>
-          <div class="track">
-            <span class="blk" style="--s:0;--e:10;--c:var(--gerrit)"><span>Push</span></span>
-            <span class="blk" style="--s:10;--e:23;--c:var(--jira)" data-done><span>OSW-1488</span></span>
-            <span class="blk" style="--s:23;--e:37;--c:var(--jenkins)" data-done><span>OSW-1491</span></span>
-            <span class="blk" style="--s:37;--e:50;--c:var(--plum)" data-done><span>OSW-1493</span></span>
-            <span class="blk fix" style="--s:50;--e:60" data-done><span>Fix it</span></span>
-            <span class="ping" style="--s:50"><b>Ushko</b> Build #212 failed</span>
-            <span class="fog"></span>
-          </div>
-          <p class="lane-count"><b data-count>0</b> <span data-unit>jobs done</span></p>
-        </div>
-        <div class="scale" aria-hidden="true">
-          <span>0</span><span>15</span><span>30</span><span>45</span><span>60 min</span>
-          <b class="now" data-clock>0 min</b>
-        </div>
+        </noscript>
       </div>
+      <p class="lede">Write down every thesis you hold, and an agent keeps each one. It sleeps until news on its subject arrives, and Ushko wakes it with exactly that news. Most times it reads and goes back to sleep. When the evidence lines up, it acts, inside hard limits it can’t change.</p>
+      <p class="actions">
+        <a class="btn" href="#theses"><span>Browse all the theses</span></a>
+        <a class="hero-link" href="#fires">What happens when one acts <span aria-hidden="true">→</span></a>
+      </p>
     </div>
   </section>
 
-  <section class="lp-hears" id="hears">
+  <section class="sec year-sec" id="year" aria-labelledby="year-title">
     <div class="wrap">
-      <h2 class="h2 reveal">It hears three things.</h2>
-      <div class="sources">
-        <article class="source s-jenkins reveal">
-          <span class="s-shape" aria-hidden="true"></span>
-          <h3>Jenkins</h3>
-          <p>Tells the agent the moment its build ends — and what failed.</p>
-        </article>
-        <article class="source s-gerrit reveal">
-          <span class="s-shape" aria-hidden="true"></span>
-          <h3>Gerrit</h3>
-          <p>Tells it once the reviewers are done — not after every comment.</p>
-        </article>
-        <article class="source s-jira reveal">
-          <span class="s-shape" aria-hidden="true"></span>
-          <h3>Jira</h3>
-          <p>Tells it when a ticket is assigned, or a question gets an answer.</p>
-        </article>
+      <h2 class="h2 reveal" id="year-title">One year. <span class="nw"><span data-n>228</span> theses.</span> <span class="nw"><span data-acts-word>Three acted</span>.</span></h2>
+      <p class="sub reveal">An LLM can’t keep <span class="nw">re-reading</span> the news for <span data-n>228</span> theses. Checking every hour is 8,760 <span class="nw">check-ins</span> a year per thesis, and almost all of them find nothing. With Ushko, news on its subject wakes each agent a few times a year, and most of those <span class="nw">wake-ups</span> end in “not yet”.</p>
+
+      <div class="year reveal" id="yearplot">
+        <div class="year-plot" style="--p: .948" role="img" aria-label="2026 so far (Jan 1 to Dec 12), twice. Without Ushko, an LLM re-reads the news every hour for a thesis: 8,304 check-ins, and almost all of them find nothing. With Ushko, the agent holding “Trump’s tariffs die in court” asked for tariff news and sleeps. In that time news on its subject woke it three times: on Jan 9 and Jan 17 it read the news and concluded “not yet”; on Feb 20, when the Supreme Court struck down the emergency tariffs, it acted.">
+          <div class="lane lane-without">
+            <div class="lane-head"><span class="pod grey sm"><i></i><i></i></span><span>Without Ushko</span></div>
+            <div class="track"><span class="ticks"></span><span class="fog"></span></div>
+            <p class="lane-count"><b data-count>8,304</b> <span data-unit>check-ins</span></p>
+          </div>
+          <div class="scale">
+            <span style="--m:.042">Jan</span><span style="--m:.123">Feb</span><span style="--m:.204">Mar</span><span style="--m:.288">Apr</span><span style="--m:.371">May</span><span style="--m:.455">Jun</span><span style="--m:.538">Jul</span><span style="--m:.623">Aug</span><span style="--m:.707">Sep</span><span style="--m:.790">Oct</span><span style="--m:.874">Nov</span><span style="--m:.958">Dec</span>
+            <b class="now" data-clock>Dec 12</b>
+          </div>
+          <div class="lane lane-with">
+            <div class="lane-head"><span class="pod asleep sm" data-sleeper><i></i><i></i></span><span>With Ushko</span></div>
+            <div class="track"><span class="sleepline"></span><span class="fog"></span></div>
+            <p class="lane-count"><b data-count>3</b> <span data-unit>news wake-ups</span></p>
+            <div class="lane-note">
+              <p class="lane-thesis"><span class="lt-k">One agent</span> <b data-lane-thesis>Trump’s tariffs die in court</b> <span class="lt-w">wakes on <span data-lane-watch>tariff news</span></span></p>
+              <ol class="wake-list" data-wakes>
+                <li class="wake-tag is-wait on"><b class="wt-d">Jan 9</b><span class="wt-h">Court: no tariff ruling</span><span class="wt-k"><b>Not yet:</b> no ruling today</span></li>
+                <li class="wake-tag is-wait on"><b class="wt-d">Jan 17</b><span class="wt-h">New tariffs over Greenland</span><span class="wt-k"><b>Not yet:</b> more tariffs, the case still pending</span></li>
+                <li class="wake-tag is-act on"><b class="wt-d">Feb 20</b><span class="wt-h">Supreme Court strikes down Trump’s emergency tariffs, 6–3</span><span class="wt-k"><b>Now:</b> the Court struck them down. Proposes: buy 400 XRT</span></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+        <div class="year-foot">
+          <p class="fine">Real 2026 headlines on their real dates, up to <span data-asof>Dec 12</span><span data-acts-dates>. Three agents acted: on Feb 20 (Tariffs), Apr 20 (Apple) and Nov 22 (Nvidia)</span>. The theses, the agents’ readings, the orders and the fills are illustrative.</p>
+          <button class="playbtn" type="button" data-year-toggle data-state="playing" hidden><span class="pb-icon" aria-hidden="true"></span><span class="pb-label">Pause</span><span class="sr"> the one-year animation</span></button>
+        </div>
       </div>
-      <p class="small-print reveal">An agent’s own pushes never interrupt it. Every message is kept, word for word.</p>
     </div>
   </section>
 
-  <section class="lp-end">
-    <div class="wrap end reveal">
-      <div class="row-of-pods" aria-hidden="true">
-        <span class="pod working j-teal" style="--d:-.4s"><i></i><i></i></span><span class="pod working" style="--d:-2s"><i></i><i></i></span><span class="pod back hop"><i></i><i></i></span><span class="pod working j-amber" style="--d:-1.3s"><i></i><i></i></span><span class="pod working j-plum" style="--d:-2.7s"><i></i><i></i></span>
+  <section class="sec fires-sec" id="fires" aria-labelledby="fires-title">
+    <div class="wrap">
+      <h2 class="h2 reveal" id="fires-title">When an agent acts, plain code holds the keys.</h2>
+      <p class="sub reveal" data-arc-sub>One agent’s <span data-arc-when>November</span>, in real headlines:</p>
+
+      <div class="arc reveal" data-arc>
+        <div class="arc-head">
+          <span class="pod awake sm" aria-hidden="true"><i></i><i></i></span>
+          <p><span class="arc-k">Thesis</span> <b class="arc-th">Jensen Huang returns as Nvidia CEO</b> <span class="arc-w">Wakes on: Nvidia news · written down Nov 12</span></p>
+        </div>
+        <ol class="arc-log">
+          <li class="is-wait"><span class="arc-d">Nov 12 <small>09:30</small></span><span class="arc-h">Nvidia opens down more than 13% after Huang’s exit</span><span class="arc-t"><b>Not yet:</b> a <span class="nw">sell-off</span>, not a comeback</span></li>
+          <li class="is-wait"><span class="arc-d">Nov 17</span><span class="arc-h">Nvidia’s board rejects Huang’s offer to return</span><span class="arc-t"><b>Not yet:</b> the board said no</span></li>
+          <li class="is-wait"><span class="arc-d">Nov 20</span><span class="arc-h">Trump says he’d love to see Huang get a second chance</span><span class="arc-t"><b>Not yet:</b> a remark; the board just said no</span></li>
+          <li class="is-act"><span class="arc-d">Nov 22 <small>23:27</small></span><span class="arc-h">Trump urges Nvidia’s board to rehire Jensen Huang</span><span class="arc-t"><b>Now:</b> <span class="nw">sell-off</span>, board’s no, Trump presses</span>
+            <span class="arc-flow"><span class="af"><small>Proposes</small> <b>Buy 300 NVDA</b></span><span class="af af-warn"><small>Risk engine</small> <b>Resized to 1% risk: 300 → 120</b></span><span class="af af-ok"><small>Broker</small> <b>Filled overnight · <span class="nw">stop-loss</span> and <span class="nw">take-profit</span> resting</b></span></span>
+          </li>
+          <li class="is-true"><span class="arc-d">Nov 23 <small>08:55</small></span><span class="arc-h">Nvidia’s board reinstates Jensen Huang as CEO</span><span class="arc-t"><b>Came true.</b> The agent acted 9½&nbsp;hours earlier</span></li>
+        </ol>
       </div>
-      <h2 class="h2">See what Ushko is watching for every agent.</h2>
+      <p class="fine arc-note reveal" data-arc-note>Real events on their real dates; headlines shortened and paraphrased, times approximate, US Eastern. The agent’s readings, the order and the fill are illustrative.</p>
+
+      <ol class="steps">
+        <li class="step reveal">
+          <div class="art art-woken" aria-hidden="true">
+            <span class="pod asleep sm"><i></i><i></i></span><span class="pod awake"><i></i><i></i></span><span class="pod asleep sm"><i></i><i></i></span>
+          </div>
+          <h3 class="step-title"><span class="step-n" aria-hidden="true">1</span>Woken.</h3>
+          <p>News on its subject arrives, and Ushko wakes only the agents that asked for it, with exactly that news. Most read it and go back to sleep.</p>
+        </li>
+        <li class="step reveal">
+          <div class="art art-propose" aria-hidden="true">
+            <span class="pod awake sm"><i></i><i></i></span>
+            <span class="ticket"><small>proposal</small><b data-order>Buy 300 NVDA</b></span>
+          </div>
+          <h3 class="step-title"><span class="step-n" aria-hidden="true">2</span>Proposes.</h3>
+          <p>When the evidence lines up, the agent proposes an order. It never touches the broker.</p>
+        </li>
+        <li class="step reveal">
+          <div class="art art-check" aria-hidden="true">
+            <span class="engine">
+              <svg viewBox="0 0 32 32" width="30" height="30"><circle cx="11" cy="16" r="6.5" fill="none" stroke="#ffb04f" stroke-width="3.2"/><path d="M17.5 16H28M24 16v4.5M28 16v3.5" fill="none" stroke="#ffb04f" stroke-width="3.2" stroke-linecap="round"/></svg>
+              <span>risk engine</span>
+            </span>
+            <span class="limits"><i></i><i></i><i></i><i></i></span>
+          </div>
+          <h3 class="step-title"><span class="step-n" aria-hidden="true">3</span>Checked.</h3>
+          <p>The risk engine, the only part with broker keys, checks hard limits, for example 1% risk per trade, a 2% daily loss limit that switches to <span class="nw">reduce-only</span>, a drawdown kill switch and a cap on open positions.</p>
+        </li>
+        <li class="step reveal">
+          <div class="art art-sent" aria-hidden="true">
+            <span class="chip ok"><i></i>order sent</span>
+            <span class="chip no"><i></i>nothing sent</span>
+          </div>
+          <h3 class="step-title"><span class="step-n" aria-hidden="true">4</span>Sent, or nothing.</h3>
+          <p>Accepted orders go out with a <span class="nw">stop-loss</span> and <span class="nw">take-profit</span> attached and rest at the broker. A rejected order goes nowhere.</p>
+        </li>
+      </ol>
+      <p class="journal reveal"><span class="chain" aria-hidden="true"><i></i><i></i><i></i></span><span>Every <span class="nw">wake-up</span>, order and decision goes into a <span class="nw">hash-chained</span> journal, so any day can be replayed. Each agent earns its way from replay to paper to live.</span></p>
+    </div>
+  </section>
+
+  <section class="sec why-sec" id="why" aria-labelledby="why-title">
+    <div class="wrap">
+      <h2 class="h2 reveal" id="why-title">Why plain code does the watching.</h2>
+      <div class="cards">
+        <article class="card reveal">
+          <div class="art art-fields" aria-hidden="true">
+            <span class="paper"><b></b><i></i><i></i><i></i><em>NVDA</em></span>
+            <span class="arrow"></span>
+            <span class="pod awake sm"><i></i><i></i></span>
+          </div>
+          <h3>Ushko never reads the words.</h3>
+          <p>It wakes an agent only on the structured fields that agent subscribed to, such as the company a story is about. A story can’t wake an agent that didn’t ask for it, and the agent, not Ushko, decides what the story means.</p>
+        </article>
+        <article class="card reveal">
+          <div class="art art-burst" aria-hidden="true">
+            <span class="stack"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="arrow"></span>
+            <span class="pod awake sm"><i></i><i></i></span>
+          </div>
+          <h3>Ten headlines, one <span class="nw">wake-up</span>.</h3>
+          <p>A burst of news about the same thing wakes the agent once.</p>
+        </article>
+        <article class="card reveal">
+          <div class="art art-ledger" aria-hidden="true">
+            <span class="ledger"><i></i><i></i><i></i></span>
+          </div>
+          <h3>Never lost, never doubled, always explained.</h3>
+          <p>Across restarts no <span class="nw">wake-up</span> is lost or duplicated, and every agent run records why it started.</p>
+        </article>
+      </div>
+      <p class="origin reveal">It’s the same Ushko that wakes the <span class="nw">coding-agent</span> farm on <a href="https://ushko.dev">ushko.dev</a>, rebuilt to watch the world.</p>
+    </div>
+  </section>
+
+  <section class="sec theses-sec" id="theses" aria-labelledby="theses-title">
+    <div class="wrap">
+      <h2 class="h2 reveal" id="theses-title">All <span data-n>228</span> theses.</h2>
+      <p class="sub reveal">Illustrative hypotheticals about public figures, companies and markets. Not predictions, not advice.</p>
+      <div class="theses" id="theses-list" data-theses></div>
+      <button class="more" type="button" data-theses-more aria-controls="theses-list" aria-expanded="false" hidden><span data-more-label>Show all <span data-n>228</span> theses</span></button>
+      <noscript><p class="fine">The list is built from theses.js with JavaScript. Turn JavaScript on to read it.</p></noscript>
     </div>
   </section>
 </main>
 
 <footer class="foot">
   <div class="wrap foot-inner">
-    <span class="brand brand-sm"><span class="brand-pod" aria-hidden="true"><i></i><i></i></span><span>ushko</span></span>
-    <p>Ушко is Bulgarian for “little ear”.</p>
+    <span class="brand brand-sm"><span class="brand-pod" aria-hidden="true"><i></i><i></i></span><span>ushko<span class="tld">.fm</span></span></span>
+    <p>ushko.fm is a system design, not a running system. Nothing here trades, and nothing here is investment advice. The headlines are real 2026 events, shown for illustration; the theses are hypotheticals, not predictions or advice, and the agents’ readings, orders and fills are illustrative; real names are used for recognition only, with no affiliation or endorsement.</p>
+    <p><span class="bg" lang="bg">Ушко</span> is Bulgarian for “little ear”.</p>
   </div>
 </footer>
-
-<script type="module" src="landing.js"></script>
 </body>
 </html>
