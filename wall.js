@@ -497,6 +497,10 @@
     const startSkip = /[?&]skip(?:[=&]|$)/.test(location.search);
 
     // ---- the layout (redone when the box changes) ----
+    // While the box keeps changing (a window being dragged to a new size) the field is not rebuilt:
+    // the same pods stretch with it (layout(false)). Once the size has held still for a moment, the
+    // field is laid out again exactly as a page loaded at that size would lay it out (layout(true)),
+    // and the pods glide from where they are to their new places (the morph, further down).
     let W = 0, H = 0, dpr = 1, mode = "side", short = false, FL = 1, S = 1, AX = 0, AY = 0, dirty = true, ready = false;
     let U = { x: 0, y: 0, w: 78, h: 68, top: 0 }, tkTop = 0, tkM = 6, tkL = 6, tkR = 0, Rmax = 400, countH = 34, topBand = 52;
     // the page's heading and the count chip under it (full screen): nothing else may cover them
@@ -507,12 +511,18 @@
     const ZL = [3.0, 3.8, 4.8, 6.0, 7.4], ZP = [0.12, 0.18, 0.22, 0.24, 0.24], ZT = 4.4;
     const tagMemo = new Map();
 
-    function layout() {
+    function layout(rebuild) {
       const r = scene.getBoundingClientRect();
       const w = Math.round(r.width), h = Math.round(r.height);
       const nd = Math.min(2, window.devicePixelRatio || 1);
       if (w < 80 || h < 120) { ready = false; return false; } // not laid out yet
-      if (!dirty && ready && w === W && h === H && nd === dpr && pods.length) return false;
+      if (!rebuild && !dirty && ready && w === W && h === H && nd === dpr && pods.length) return false;
+      // (a change of size with a field already on screen: stretch it now, rebuild it once the size settles)
+      const live = !rebuild && !dirty && ready && pods.length > 0;
+      // (a layout asked for afresh, as when the web fonts arrive, comes out exactly as on a page loaded
+      // with them: only the pods' places glide, nothing of the field before it is kept)
+      const fresh = dirty;
+      const fr0 = fieldRect();
       dirty = false;
       W = w; H = h; dpr = nd;
       canvas.width = Math.round(W * dpr);
@@ -600,11 +610,24 @@
       topBand = mast ? (mode === "side" ? ctlB + 8 : mast.y1 + 6) : Math.max(countEl.offsetTop + countH, ctlB) + (mode === "side" ? 8 : 6);
       ready = true;
       placeCards();
-      buildField();
-      tagMemo.clear();
-      buildAmb();
-      measureIntro();
-      buildIntro();
+      if (live) {
+        stretchField(fr0);
+        measureIntro();
+        aimIntro(IC);
+        fieldStale = true;
+      } else {
+        // (the field as it is on screen now, to glide from; none on the first layout)
+        const was = morphFrom();
+        const keep = fresh ? null : was;
+        buildField();
+        if (keep) keepLabels(keep);
+        tagMemo.clear();
+        buildAmb(keep);
+        measureIntro();
+        buildIntro(keep);
+        if (was) startMorph(was, fresh);
+        fieldStale = false;
+      }
       tags.forEach((g) => { g.key = -1; });
       ftag.key = null;
       chips.forEach((c) => { c.w = 0; });
@@ -619,8 +642,12 @@
     // where each fire's pod lands when the camera dives into it, where its card unfolds, and the
     // path of its order ticket: out of the card, through the risk engine, into the broker
     function placeCards() {
+      const now = performance.now();
       fires.forEach((F) => {
         const c = F.card, ce = c.el;
+        // (where its pod, card and risk engine are on screen now: if the new layout puts them somewhere
+        // else entirely, as when the card moves from beside the heading to under it, they glide there)
+        const was = F.P1 && shown && !still ? placedNow(F, now) : null;
         ce.classList.remove("is-tight", "is-tighter", "is-tightest", "is-up", "is-down", "is-cover");
         c.ticks.forEach((tk) => { tk.li.style.gridTemplateRows = "1fr"; });
         c.wrap.style.borderTopColor = "";
@@ -711,7 +738,25 @@
         ce.style.visibility = "hidden";
         ce.style.opacity = "0";
         c.on = false;
+        // (a glide under way starts again from where it has got to, toward the newest place)
+        if (was && (F.glide || Math.hypot(was.x - F.P1.x, was.y - F.P1.y) > 40 || Math.abs(was.left - F.box.left) > 40 || Math.abs(was.top - F.box.top) > 40 || Math.abs(was.wt - F.Wt) > 8)) F.glide = { ...was, t0: now };
       });
+    }
+    // a fire's placement gliding from where it was to where the layout now has it: the woken pod's spot
+    // and size in the dive (x, y, wt), and how far the card (dx, dy) and the risk engine (gdx, gdy) are
+    // still from their new places; null when there is no glide. (It eases out, fastest at its start, so
+    // that starting it again at every step of a drag still moves it along.)
+    function glideOf(F, now) {
+      const g = F.glide;
+      if (!g) return null;
+      const k = out3(env(g.t0, g.t0 + GLIDE * 1000, now)), r = 1 - k;
+      if (k >= 1 || still) { F.glide = null; return null; }
+      return { x: lerp(g.x, F.P1.x, k), y: lerp(g.y, F.P1.y, k), wt: lerp(g.wt, F.Wt, k), dx: (g.left - F.box.left) * r, dy: (g.top - F.box.top) * r, gdx: (g.gx - F.pipe.gx) * r, gdy: (g.gy - F.pipe.gy) * r };
+    }
+    function placedNow(F, now) {
+      const q = glideOf(F, now);
+      return q ? { x: q.x, y: q.y, wt: q.wt, left: F.box.left + q.dx, top: F.box.top + q.dy, gx: F.pipe.gx + q.gdx, gy: F.pipe.gy + q.gdy }
+        : { x: F.P1.x, y: F.P1.y, wt: F.Wt, left: F.box.left, top: F.box.top, gx: F.pipe.gx, gy: F.pipe.gy };
     }
 
     function buildField() {
@@ -810,13 +855,28 @@
       pods.sort((a, b) => b.z - a.z || a.y - b.y);
       fires.forEach((F) => { F.pod = pods.find((p) => p.fire === F) || null; });
       podOf = (ti) => pods.find((p) => p.ti === ti) || null;
+      slotPods = slots;
+      pickNear();
+    }
+    let podOf = () => null, slotPods = [];
+    // of those slots, the pods whose thesis may show in a little tag
+    function pickNear() {
       const hero = (p) => p.ti < 30;
       const fits = (p) => tagWidth(p) <= tagMax() * 2 - 30; // two lines at most
-      nearPods = slots.filter((p) => hero(p) && fits(p));
-      if (nearPods.length < 4) nearPods = slots.filter(fits);
+      nearPods = slotPods.filter((p) => hero(p) && fits(p));
+      if (nearPods.length < 4) nearPods = slotPods.filter(fits);
       nearPods.sort((a, b) => a.ti - b.ti);
     }
-    let podOf = () => null;
+    function fieldRect() { return { x0: 12, x1: W - 12, y0: 12, y1: tkTop - 4, fl: FL }; }
+    // how big the nearest pods are drawn, for n pods in a field of this area
+    const nearSize = (area, n) => clamp(Math.sqrt(area / Math.max(1, n)) * 1.12, 24, 50);
+    const hazeOf = (z) => lerp(1, 0.66, clamp((z - ZL[0]) / (ZL[ZL.length - 1] - ZL[0]), 0, 1));
+    // a pod's place in the field from where it sits on screen at rest (bx, by) and its depth
+    function seat(p) {
+      p.x = ((p.bx - W / 2) * p.z) / FL;
+      p.y = ((p.by - H / 2) * p.z) / FL;
+      p.haze = hazeOf(p.z);
+    }
 
     // ---- the intro: its words, measured once per layout ----
     let bigFs = 40, bigBW = 600;
@@ -864,9 +924,57 @@
     // close and while it steps back to the pair, X and S stay put, so that step reads as a pull-back
     // about one point, not a pan. As Z comes down to 1, S slides to where X sits in the whole field,
     // so the camera lands exactly on the field the year then plays in.
-    function buildIntro() {
-      IC = null;
+    // (was: the field this one replaces after a resize, if the intro is playing: its second pod's moment is kept)
+    function buildIntro(was) {
       pods.forEach((p) => { p.ia = null; });
+      IC = null;
+      aimIntro();
+      if (!IC) return;
+      const p1 = IC.p1, p2 = IC.p2;
+      const at = (p, tt) => { const c = introCam(tt, 0, 0), k = FL / (p.z - c.cz); return { x: W / 2 + (p.x - c.cx) * k, y: H / 2 + (p.y - c.cy) * k, s: S * k }; };
+      // the second pod pops in as soon as it is well inside the frame (not off the edge, where its pop would be missed)
+      for (let tt = IB.pod2; tt < IB.out1B; tt += 0.02) {
+        const q = at(p2, tt), r = q.s * 0.6;
+        IC.pod2 = tt;
+        if (q.x - r > W * 0.05 && q.x + r < W * 0.95 && q.y - r > ctlB && q.y + r < H - 12) break;
+      }
+      IC.tag2 = IC.pod2 + IB.tag2d;
+      if (was && was.IC && was.intro) { IC.pod2 = was.IC.pod2; IC.tag2 = was.IC.tag2; }
+      // when each pod pops in: the two close-up pods on cue; the rest in a wave out from them, a few at
+      // first, then more and more; and never while the camera is still so close that it would loom
+      const cz = [];
+      for (let k = 0; k <= 160; k++) { const tt = (k / 160) * IB.end; cz.push([tt, introCam(tt, 0, 0).cz]); }
+      const okAt = (z) => { for (const c of cz) if (z - c[1] >= 1.45) return c[0]; return IB.out2B; };
+      const bx = (p1.bx + p2.bx) / 2, by = (p1.by + p2.by) / 2;
+      const rest = pods.filter((p) => p !== p1 && p !== p2 && !addAt[p.ti] && p.amb == null);
+      // nearest first; the big soft pods right in front come with the fast tail, never first
+      const rank = (p) => Math.hypot(p.bx - bx, (p.by - by) * 1.2) * (p.z < 3.45 ? 2.4 : 1);
+      rest.sort((a, b) => rank(a) - rank(b));
+      // and none pops in on top of the two theses' labels while they show
+      const labelsAt = (tt) => [p1, p2].map((p, i) => {
+        const q = at(p, tt), g = itags[i], r = itagAt(i, q.x, q.y, q.s);
+        return { x0: r.x - 14, x1: r.x + g.w + 14, y0: r.y - 14, y1: r.y + g.h + 14 };
+      });
+      rest.forEach((p, r) => {
+        const x = (r + 0.5) / rest.length;
+        let ia = Math.max(IB.crowdA + (IB.crowdB - IB.crowdA) * Math.pow(x, 0.42) + (hash(r, 7) - 0.5) * 0.12, okAt(p.z));
+        if (ia < IB.tagsOff + 0.45) {
+          const q = at(p, ia), h = q.s * 0.6;
+          if (labelsAt(ia).some((L) => q.x + h > L.x0 && q.x - h < L.x1 && q.y + h > L.y0 && q.y - h < L.y1)) ia = IB.tagsOff + 0.45 + hash(r, 11) * 0.3;
+        }
+        p.ia = ia;
+      });
+      p1.ia = IB.pod1;
+      p2.ia = IC.pod2;
+      introStale = false;
+    }
+    // the intro's camera for the field as it is now: where it starts, close on the first pod, and how it
+    // steps back to the pair (redone as the field stretches or glides; the moments the pods pop in are kept).
+    // keep: a camera whose choice of framing (the upper label above its pod, or not) is kept, so that the
+    // camera never jumps from one framing to the other while the field stretches or glides
+    function aimIntro(keep) {
+      const was = IC;
+      IC = null;
       if (!INTRO) return;
       const p1 = fires[0].pod, p2 = fires[1].pod;
       if (!p1 || !p2) return;
@@ -888,7 +996,8 @@
       const beside = side && short;
       let Zm = beside ? (W - 40 - 2 * (lw + 12)) / Math.max(1, dx + n0) : side ? (lw + 36) / Math.max(1, dx) : (lh + 56) / Math.max(1, dy - n0);
       let flip = false;
-      if (side && !beside && !(n0 * Zm <= Math.min(140, H * 0.16))) { flip = true; Zm = Math.min(120, H * 0.14) / n0; }
+      const stick = !!keep && keep.side === side && keep.beside === beside;
+      if (stick ? keep.flip : side && !beside && !(n0 * Zm <= Math.min(140, H * 0.16))) { flip = true; Zm = Math.min(120, H * 0.14) / n0; }
       if (!(Zm > 0)) Zm = 2.4;
       // the first line of text sits above the pair; the pair and its labels fill the room under it,
       // down to just above the line of small print (a short phone: the line goes up under the buttons)
@@ -919,44 +1028,11 @@
       // the one field point that is in the same place on screen in both framings
       const X = { x: (Pm.x - Pc.x + k0 * p1.x - km * mx) / (k0 - km), y: (Pm.y - Pc.y + k0 * p1.y - km * my) / (k0 - km) };
       IC = {
-        p1, p2, lz0: Math.log(Z0), lzm: Math.log(Zm), cY1, cY2, flip, upper: p2.y < p1.y ? 1 : 0, beside, right: r1 ? 0 : 1,
+        p1, p2, lz0: Math.log(Z0), lzm: Math.log(Zm), cY1, cY2, flip, upper: p2.y < p1.y ? 1 : 0, side, beside, right: r1 ? 0 : 1,
         X, S: { x: Pc.x + k0 * (X.x - p1.x), y: Pc.y + k0 * (X.y - p1.y) },
-        pod2: IB.pod2, tag2: IB.pod2 + IB.tag2d,
+        // (the moments its second pod and that pod's label come in: kept while the field stretches or glides)
+        pod2: was ? was.pod2 : IB.pod2, tag2: was ? was.tag2 : IB.pod2 + IB.tag2d,
       };
-      const at = (p, tt) => { const c = introCam(tt, 0, 0), k = FL / (p.z - c.cz); return { x: W / 2 + (p.x - c.cx) * k, y: H / 2 + (p.y - c.cy) * k, s: S * k }; };
-      // the second pod pops in as soon as it is well inside the frame (not off the edge, where its pop would be missed)
-      for (let tt = IB.pod2; tt < IB.out1B; tt += 0.02) {
-        const q = at(p2, tt), r = q.s * 0.6;
-        IC.pod2 = tt;
-        if (q.x - r > W * 0.05 && q.x + r < W * 0.95 && q.y - r > ctlB && q.y + r < H - 12) break;
-      }
-      IC.tag2 = IC.pod2 + IB.tag2d;
-      // when each pod pops in: the two close-up pods on cue; the rest in a wave out from them, a few at
-      // first, then more and more; and never while the camera is still so close that it would loom
-      const cz = [];
-      for (let k = 0; k <= 160; k++) { const tt = (k / 160) * IB.end; cz.push([tt, introCam(tt, 0, 0).cz]); }
-      const okAt = (z) => { for (const c of cz) if (z - c[1] >= 1.45) return c[0]; return IB.out2B; };
-      const bx = (p1.bx + p2.bx) / 2, by = (p1.by + p2.by) / 2;
-      const rest = pods.filter((p) => p !== p1 && p !== p2 && !addAt[p.ti] && p.amb == null);
-      // nearest first; the big soft pods right in front come with the fast tail, never first
-      const rank = (p) => Math.hypot(p.bx - bx, (p.by - by) * 1.2) * (p.z < 3.45 ? 2.4 : 1);
-      rest.sort((a, b) => rank(a) - rank(b));
-      // and none pops in on top of the two theses' labels while they show
-      const labelsAt = (tt) => [p1, p2].map((p, i) => {
-        const q = at(p, tt), g = itags[i], r = itagAt(i, q.x, q.y, q.s);
-        return { x0: r.x - 14, x1: r.x + g.w + 14, y0: r.y - 14, y1: r.y + g.h + 14 };
-      });
-      rest.forEach((p, r) => {
-        const x = (r + 0.5) / rest.length;
-        let ia = Math.max(IB.crowdA + (IB.crowdB - IB.crowdA) * Math.pow(x, 0.42) + (hash(r, 7) - 0.5) * 0.12, okAt(p.z));
-        if (ia < IB.tagsOff + 0.45) {
-          const q = at(p, ia), h = q.s * 0.6;
-          if (labelsAt(ia).some((L) => q.x + h > L.x0 && q.x - h < L.x1 && q.y + h > L.y0 && q.y - h < L.y1)) ia = IB.tagsOff + 0.45 + hash(r, 11) * 0.3;
-        }
-        p.ia = ia;
-      });
-      p1.ia = IB.pod1;
-      p2.ia = IC.pod2;
     }
     // where the intro's camera is at a moment (swx, swy: the field's slow sway, which it lands on)
     function introCam(time, swx, swy) {
@@ -973,6 +1049,180 @@
       return { cx: IC.X.x - ((px - W / 2) * D) / FL, cy: IC.X.y - ((py - H / 2) * D) / FL, cz: ZT - D, w };
     }
 
+    // ---- resizing: the field stretches while the window is dragged, then glides into its new layout ----
+    // (this is the one part that runs on real time rather than the clock: a resize happens in real time)
+    const SETTLE = 0.26;   // how long the size must hold still before the field is laid out again (s)
+    const GLIDE = 0.85;    // the pods' glide from the stretched field into the new one (s)
+    const FADE_IN = 0.6, FADE_OUT = 0.45; // a pod with no partner in the other layout fades in, or out, where it is
+    let vidSeq = 0, slideNow = null, morph = null, ghosts = [], fading = [], fieldStale = false, introStale = false, settleTimer = 0, mraf = 0, shown = false, labelled = [];
+
+    // the window is being dragged: every pod keeps its place in the field's box, and its depth, and the
+    // pods grow or shrink with the box as a field of that many pods at that size would have them
+    function stretchField(fr0) {
+      bakeMorph();
+      const fr = fieldRect();
+      const kx = (fr.x1 - fr.x0) / Math.max(1, fr0.x1 - fr0.x0), ky = (fr.y1 - fr.y0) / Math.max(1, fr0.y1 - fr0.y0);
+      const move = (p) => { p.bx = fr.x0 + (p.bx - fr0.x0) * kx; p.by = fr.y0 + (p.by - fr0.y0) * ky; seat(p); };
+      pods.forEach(move);
+      ghosts.forEach((g) => move(g.p));
+      const a0 = Math.max(1, (fr0.x1 - fr0.x0) * (fr0.y1 - fr0.y0)), a1 = Math.max(1, (fr.x1 - fr.x0) * (fr.y1 - fr.y0));
+      S = (S * fr0.fl * (nearSize(a1, count) / nearSize(a0, count))) / FL;
+      AX = (8 * ZL[0]) / FL;
+      AY = (5 * ZL[0]) / FL;
+    }
+    // the field as it is on screen now (before it is laid out again), or nothing to glide from: the
+    // first layout, a field never drawn, or reduced motion (there the new layout simply replaces it)
+    function morphFrom() {
+      if (!shown || !pods.length || still || !ready) return null;
+      bakeMorph();
+      const intro = inIntro(t) && !!IC, L = tl.L;
+      return { pods: pods.slice(), S, time: t, intro, tau: intro ? 0 : (((t - INTRO) % L) + L) % L, IC, amb: amb.slice(), labelled: labelled.slice() };
+    }
+    // a pod wearing a label right now keeps its thesis: the new pod nearest to it takes that thesis over
+    // (a sleeping pod's thesis does not show, so which pod holds which one can change unseen)
+    function keepLabels(was) {
+      const taken = new Set();
+      for (const ti of was.labelled) {
+        const q = was.pods.find((p) => p.ti === ti), own = podOf(ti);
+        if (!q || !own || own.fire) continue;
+        let best = null, bd = 1e12;
+        for (const p of pods) {
+          if (p.fire || taken.has(p) || (addAt[p.ti] && p !== own)) continue;
+          const d = Math.hypot(p.bx - q.bx, p.by - q.by);
+          if (d < bd) { bd = d; best = p; }
+        }
+        if (!best) continue;
+        taken.add(best);
+        if (best !== own) { own.ti = best.ti; best.ti = ti; own.tw = best.tw = null; }
+      }
+      if (taken.size) pickNear();
+    }
+    // pair each new pod with one on screen now, and set them all gliding from there
+    // (fresh: the new field keeps nothing of the old one but where its pods were on screen)
+    function startMorph(was, fresh) {
+      const now = performance.now(), L = tl.L, tau = was.tau, S1 = S;
+      // (a thesis not written down yet at this moment is not on the wall: nothing to glide)
+      const away = (p) => { const ad = addAt[p.ti], a0 = ad ? ad.t0 + 0.5 : p.amb; return a0 != null && (tau < a0 || tau >= L - RESET * 0.5); };
+      const pairs = new Map(), usedOld = new Set();
+      // the pods that must stay themselves: the ones that fire (the intro's two among them), and any wearing a label
+      for (const p of pods) {
+        if (!p.fire && was.labelled.indexOf(p.ti) < 0) continue;
+        const q = was.pods.find((o) => (p.fire ? o.fire === p.fire : o.ti === p.ti));
+        if (q) { pairs.set(p, q); usedOld.add(q); }
+      }
+      // every other one: the nearest pod on screen (in place and in size), unless none is near enough
+      const fr = fieldRect();
+      const reach = Math.max(90, 3 * Math.sqrt(((fr.x1 - fr.x0) * (fr.y1 - fr.y0)) / Math.max(1, pods.length)));
+      const freeNew = pods.filter((p) => !pairs.has(p) && !away(p)), freeOld = was.pods.filter((q) => q.on && !usedOld.has(q));
+      const G0 = was.S * FL, G1 = S1 * FL, cand = [];
+      for (let i = 0; i < freeNew.length; i++) {
+        const p = freeNew[i];
+        for (let j = 0; j < freeOld.length; j++) {
+          const q = freeOld[j], d = Math.hypot(p.bx - q.bx, p.by - q.by, (G1 / p.z - G0 / q.z) * 0.8);
+          if (d < reach) cand.push([d, i, j]);
+        }
+      }
+      cand.sort((a, b) => a[0] - b[0]);
+      const ni = new Uint8Array(freeNew.length), oj = new Uint8Array(freeOld.length);
+      for (const c of cand) {
+        if (ni[c[1]] || oj[c[2]]) continue;
+        ni[c[1]] = oj[c[2]] = 1;
+        pairs.set(freeNew[c[1]], freeOld[c[2]]);
+        usedOld.add(freeOld[c[2]]);
+      }
+      const list = [];
+      fading = [];
+      for (const p of pods) {
+        const q = pairs.get(p);
+        // (for the tests under ?debug: a pod that glides on from an old one is the same pod on screen)
+        p.vid = q ? (q.vid != null ? q.vid : (q.vid = ++vidSeq)) : ++vidSeq;
+        p.mA = 1;
+        p.ft = null;
+        if (q) {
+          p.m = { bx: q.bx, by: q.by, z: q.z, tx: p.bx, ty: p.by, tz: p.z, x: p.x, y: p.y, haze: p.haze, w: q.w, ph: q.ph };
+          list.push(p);
+          // (in the intro: it has popped in already, or pops in when it would have)
+          if (was.intro && !fresh) p.ia = q.ia;
+          p.fa = q.on ? (q.mA == null ? 1 : q.mA) : 0;
+        } else p.fa = 0;
+        if (p.fa < 1) { p.ft = now; p.mA = p.fa; fading.push(p); }
+      }
+      // the pods on screen that found no partner fade out where they are
+      for (const q of was.pods) if (q.on && !usedOld.has(q)) ghosts.push({ p: q, t0: now, a0: q.a, k: 0 });
+      // (the intro, if it is replayed later, is worked out afresh for the field as it is then)
+      if (!fresh) introStale = true;
+      morph = { t0: now, S0: was.S, S1, list };
+      applyMorph(now, fresh ? null : was.IC);
+    }
+    // where every pod is at this moment of the glide (and how far the fades have got)
+    // (keep: the intro camera whose framing the glide keeps; by default the one in use)
+    function applyMorph(now, keep) {
+      if (morph) {
+        const k = clamp((now - morph.t0) / (GLIDE * 1000), 0, 1), e = smooth(k);
+        for (const p of morph.list) {
+          const m = p.m;
+          p.bx = lerp(m.bx, m.tx, e);
+          p.by = lerp(m.by, m.ty, e);
+          p.z = 1 / lerp(1 / m.z, 1 / m.tz, e); // (its size, not its depth, changes evenly)
+          seat(p);
+          p.mk = e;
+        }
+        S = lerp(morph.S0, morph.S1, e);
+        if (k >= 1) endMorph();
+        // (the intro's camera follows its two pods as they glide)
+        aimIntro(keep || IC);
+      }
+      if (fading.length) {
+        fading = fading.filter((p) => {
+          const x = smooth(env(p.ft + 150, p.ft + 150 + FADE_IN * 1000, now));
+          p.mA = lerp(p.fa, 1, x);
+          if (x < 1) return true;
+          p.mA = 1;
+          p.ft = null;
+          return false;
+        });
+      }
+      if (ghosts.length) ghosts = ghosts.filter((g) => (g.k = smooth(env(g.t0, g.t0 + FADE_OUT * 1000, now))) < 1);
+    }
+    // the glide is over: every pod exactly where the new layout put it
+    function endMorph() {
+      for (const p of morph.list) {
+        const m = p.m;
+        p.bx = m.tx; p.by = m.ty; p.z = m.tz; p.x = m.x; p.y = m.y; p.haze = m.haze;
+        p.m = null;
+      }
+      S = morph.S1;
+      morph = null;
+    }
+    // a new drag in the middle of a glide: the pods stay where the glide has got them, and stretch from there
+    function bakeMorph() {
+      if (!morph) return;
+      applyMorph(performance.now());
+      if (!morph) return;
+      for (const p of morph.list) p.m = null;
+      morph = null;
+    }
+    // a pod's gentle bob (in a glide, it eases from its old partner's rhythm into its own)
+    const bobOf = (p, time) => { const b = Math.sin(time * p.w + p.ph); return p.m ? lerp(Math.sin(time * p.m.w + p.m.ph), b, p.mk) : b; };
+    // frames for the glide and the fades when the clock itself is not running (paused, frozen, reduced motion)
+    function kick() { if (!mraf && (morph || fading.length || ghosts.length || fires.some((F) => F.glide))) mraf = requestAnimationFrame(mtick); }
+    function mtick() {
+      mraf = 0;
+      if (!root.isConnected) return;
+      if (!raf) { applyMorph(performance.now()); render(t); }
+      kick();
+    }
+    // the size has held still: lay the field out again for it, and glide there
+    function settle() {
+      settleTimer = 0;
+      if (!root.isConnected || !fieldStale) return;
+      if (layout(true)) {
+        if (still) { stillF = stillDefault(); t = stillTime(stillF); setLabel(); }
+        render(t);
+        kick();
+      }
+    }
+
     // ---- state ----
     let t = 0, last = 0, raf = 0, userPaused = false, onScreen = true, tabHidden = !!document.hidden, still = false, stillF = null;
     let hov = null, tipFor = null, tipW = 0, tipH = 0, countKey = "", dateKey = "", hotKey = null, tkFor = null, nameHidden = null;
@@ -984,7 +1234,9 @@
     // ---- drawing one moment ----
     // time counts from the page load: the intro runs from 0 to INTRO, then the year loops
     function render(time) {
-      if (!ready || !fin(time, S, W, H, FL) || W <= 0 || H <= 0) return;
+      if (!ready) return;
+      applyMorph(performance.now());
+      if (!fin(time, S, W, H, FL) || W <= 0 || H <= 0) return;
       const L = tl.L;
       const intro = inIntro(time) && !!IC;
       const rt = time - INTRO; // the year's own clock
@@ -994,6 +1246,9 @@
       let A = null, u = 0;
       if (!intro && stop.kind === "fire" && stop.F.pod && stop.F.P1) { A = stop.F; u = still ? STILL_U : tau - A.h; }
       const T = A ? A.pod : null;
+      // (after a resize that moved this fire's card somewhere else: where it is on its way there)
+      const slide = A ? glideOf(A, performance.now()) : null;
+      slideNow = slide;
       const e = A && !still ? inOut(env(B.zoomA, B.zoomB, u)) * (1 - inOut(env(B.backA, B.backB, u))) : 0;
       const atEnd = !intro && stop.kind === "end";
       const reset = env(L - RESET, L - 0.05, tau);
@@ -1007,10 +1262,10 @@
         const c = introCam(time, swx, swy);
         cx = c.cx; cy = c.cy; cz = c.cz; iw = c.w;
       } else if (T && e > 0) {
-        const D0 = T.z, D1 = (S * FL) / A.Wt;
+        const D0 = T.z, D1 = (S * FL) / (slide ? slide.wt : A.Wt);
         const p0x = W / 2 + ((T.x - swx) * FL) / D0, p0y = H / 2 + ((T.y - swy) * FL) / D0;
         const D = Math.exp(lerp(Math.log(D0), Math.log(D1), e));
-        const px = lerp(p0x, A.P1.x, e), py = lerp(p0y, A.P1.y, e);
+        const px = lerp(p0x, slide ? slide.x : A.P1.x, e), py = lerp(p0y, slide ? slide.y : A.P1.y, e);
         cx = T.x - ((px - W / 2) * D) / FL;
         cy = T.y - ((py - H / 2) * D) / FL;
         cz = T.z - D;
@@ -1048,6 +1303,9 @@
         const p = podOf(stop.near);
         if (p) forced = { p, kind: "near", a: env(0.25, 0.5, sAge) * (1 - env(stop.len - 0.3, stop.len - 0.05, sAge)) };
       }
+      // (the theses wearing a label now: if the window is resized, their pods stay themselves)
+      labelled = tagOn.filter((g) => g.a > 0.01).map((g) => g.p.ti);
+      if (forced && forced.a > 0.01) labelled.push(forced.p.ti);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -1074,6 +1332,16 @@
       // the intro's two theses: once their labels go, their pods keep a faint ring and glow, so the eye can
       // follow them into the crowd (they are the first two to wake); it fades as the lines fly to their corner
       const keepA = intro ? smooth(env(IB.tagsOff, IB.tagsOff + 0.5, time)) * (1 - smooth(env(IB.flyA, INTRO, time))) : 0;
+
+      // pods left over from the layout before a resize, fading out where they are
+      for (const g of ghosts) {
+        const p = g.p, dz = p.z - cz;
+        if (dz < 0.18) continue;
+        const k = FL / dz, sx = W / 2 + (p.x - cx) * k, sy = H / 2 + (p.y + Math.sin(time * p.w + p.ph) * S * 0.05 - cy) * k, size = S * k;
+        const a = g.a0 * (1 - g.k) * (1 - e);
+        if (a < 0.02 || !fin(sx, sy, size)) continue;
+        blit("sleep", sx, sy, size, ap * Math.abs(1 - dz / focus) + e * 0.06, a);
+      }
 
       // the field, far to near
       const late = [];
@@ -1105,11 +1373,11 @@
         const mine = intro && (p === IC.p1 || p === IC.p2);
         if (dz < (mine ? 0.02 : 0.18)) continue;
         const k = FL / dz;
-        const bob = isT && awake ? 0 : Math.sin(time * p.w + p.ph) * S * 0.05;
+        const bob = isT && awake ? 0 : bobOf(p, time) * S * 0.05;
         const sx = W / 2 + (p.x - cx) * k, sy = H / 2 + (p.y + bob - cy) * k + drop, size = S * k;
         p.sx = sx; p.sy = sy; p.ss = size;
         if (!fin(sx, sy, size) || sx < -size * 1.5 || sx > W + size * 1.5 || sy < -size * 1.5 || sy > H + size * 1.5) continue;
-        let a = (mine ? lerp(p.haze, 1, iw) : p.haze * smooth(env(0.18, 0.75, dz))) * addA * popA;
+        let a = (mine ? lerp(p.haze, 1, iw) : p.haze * smooth(env(0.18, 0.75, dz))) * addA * popA * (p.mA == null ? 1 : p.mA);
         if (T && !isT && p.z < T.z) a *= 1 - smooth(env(0.08, 0.5, e));
         if (stillPos && (isT || Math.hypot(sx - stillPos.x, sy - stillPos.y) < stillPos.s * 0.95)) continue;
         if (a < 0.02) continue;
@@ -1383,6 +1651,7 @@
         }
       }
       if (info) info.textContent = `${INTRO ? (intro ? "intro " : "year ") + "t " + time.toFixed(2) + (IC ? " (pod 2 at " + IC.pod2.toFixed(2) + ")" : "") + " · " : ""}t ${rt.toFixed(2)} · τ ${tau.toFixed(2)} / ${L.toFixed(1)} · fires ${fires.map((F) => F.h.toFixed(2)).join(", ")} · end ${tl.E.t0.toFixed(2)} · ${W}×${H} · ${pods.length} pods · ${tl.stops.filter((s) => s.kind === "noise").length} headlines${FILTER ? "" : " · no filter"}`;
+      shown = true;
     }
 
     // ---- the words: the intro's three big lines, then the page's heading in its corner ----
@@ -1841,9 +2110,10 @@
 
       // where things are
       const tw = F.ok && (still || u >= P_OUT) ? F.tw2 : F.tw, th = F.ok && (still || u >= P_OUT) ? F.th2 : F.th;
-      const gx = pp.gx, gy = pp.gy;
+      const sd = slideNow || { dy: 0, gdx: 0, gdy: 0 };
+      const gx = pp.gx + sd.gdx, gy = pp.gy + sd.gdy;
       const txc = (x) => clamp(x, tw / 2 + 6, W - 6 - tw / 2);
-      const cardB = liveBottom(F, u);
+      const cardB = liveBottom(F, u) + sd.dy;
       const S0 = { x: txc(gx), y: cardB - th / 2 - 4 }, S1 = { x: txc(gx), y: cardB + th / 2 + 8 };
       const G = { x: txc(gx), y: gy };
       const Dk = pp.cover ? { x: txc(K.x), y: tkTop + th / 2 + 6 } : { x: txc(K.x + K.w / 2 - tw / 2 + 2), y: tkTop - 13 - th / 2 - 3 };
@@ -1901,19 +2171,24 @@
     const TAG_P = 1.3, TAG_D = 3.6, TAG_MIN = 1.5, TAG_OFF = 0.7;
     const quietAt = (x) => tl.quiet.some((q) => x >= q[0] && x < q[1]);
     const quietFrom = (x) => { let m = 1e9; for (const q of tl.quiet) if (q[0] >= x && q[0] < m) m = q[0]; return m; };
+    // the tags of the two slots before slot k, where they sit
+    const prevTags = (k) => [k - 1, k - 2].filter((j) => j >= 0).map((j) => tagMemo.get(j)).filter(Boolean).map(tagRect);
+    // may pod p wear the tag of a slot, after the tags prev?
+    function tagOk(p, used, prev) {
+      if (used.has(p) || addAt[p.ti]) return false;
+      const r = tagRect(p);
+      // never over another tag, and never over a pod that already fired (its badge must stay readable)
+      if (prev.some((q) => q.p === p || (r.x0 < q.x1 + 10 && r.x1 > q.x0 - 10 && r.y0 < q.y1 + 14 && r.y1 > q.y0 - 14))) return false;
+      if (fires.some((F) => F.pod && F.pod.bx > r.x0 - 26 && F.pod.bx < r.x1 + 26 && F.pod.by > r.y0 - 30 && F.pod.by < r.y1 + 30)) return false;
+      return !kept(r);
+    }
     function tagPick(k, used) {
       if (tagMemo.has(k)) return tagMemo.get(k);
-      const prev = [k - 1, k - 2].filter((j) => j >= 0).map((j) => tagMemo.get(j)).filter(Boolean).map(tagRect);
+      const prev = prevTags(k);
       let pick = null;
       for (let a = 0; a < 24 && !pick && nearPods.length; a++) {
         const p = nearPods[Math.floor(hash(k, a + 7) * nearPods.length)];
-        if (used.has(p) || addAt[p.ti]) continue;
-        const r = tagRect(p);
-        // never over another tag, and never over a pod that already fired (its badge must stay readable)
-        if (prev.some((q) => q.p === p || (r.x0 < q.x1 + 10 && r.x1 > q.x0 - 10 && r.y0 < q.y1 + 14 && r.y1 > q.y0 - 14))) continue;
-        if (fires.some((F) => F.pod && F.pod.bx > r.x0 - 26 && F.pod.bx < r.x1 + 26 && F.pod.by > r.y0 - 30 && F.pod.by < r.y1 + 30)) continue;
-        if (kept(r)) continue;
-        pick = p;
+        if (tagOk(p, used, prev)) pick = p;
       }
       tagMemo.set(k, pick);
       return pick;
@@ -1936,25 +2211,41 @@
       if (y0 < topBand + 6) y0 = p.by + size * 0.56 + 8; // same flip as renderTags
       return { p, x0, x1: x0 + w, y0, y1: y0 + h };
     }
-    function buildAmb() {
+    // (was: the field this one replaces after a resize. Its schedule is kept: the same theses drop in at
+    // the same moments, wearing their label wherever it still fits the new field (one on screen now
+    // always keeps it); where it does not, another thesis that fits takes that moment, or the thesis
+    // drops in without its label. So the count of theses never jumps.)
+    function buildAmb(was) {
       pods.forEach((p) => { p.amb = null; });
       amb = [];
-      const used = new Set();
+      const used = new Set(), before = new Map(), near = new Set(nearPods);
+      if (was) was.amb.forEach((g) => before.set(g.k, g));
       for (let k = 0; TAG_OFF + k * TAG_P < tl.L; k++) {
         const s0 = TAG_OFF + k * TAG_P;
         if (quietAt(s0) || quietAt(s0 + TAG_MIN) || quietFrom(s0) < s0 + TAG_MIN) continue;
-        const p = tagPick(k, used);
+        let p, silent = false;
+        if (!was) p = tagPick(k, used);
+        else {
+          const g = before.get(k), q0 = g ? podOf(g.ti) : null, q = q0 && !q0.fire && !used.has(q0) && !addAt[q0.ti] ? q0 : null;
+          // (showing now, or about to: kept whatever the new field is like)
+          const live = !!g && was.tau >= g.s0 - 0.5 && was.tau < g.end;
+          if (q && !g.silent && (live || (near.has(q) && tagOk(q, used, prevTags(k))))) { p = q; tagMemo.set(k, p); }
+          else if (g && !g.silent && (p = tagPick(k, used))) silent = false;
+          else if (g) { p = q; silent = true; tagMemo.set(k, null); }
+          else { p = null; tagMemo.set(k, null); }
+          if (g && !p) { amb.push({ k, p: null, ti: g.ti, s0, end: Math.min(s0 + TAG_D, quietFrom(s0)), silent: true }); continue; }
+        }
         if (!p) continue;
         used.add(p);
         p.amb = s0;
-        amb.push({ k, p, s0, end: Math.min(s0 + TAG_D, quietFrom(s0)) });
+        amb.push({ k, p, ti: p.ti, s0, end: Math.min(s0 + TAG_D, quietFrom(s0)), silent });
       }
       countKey = null;
     }
     function activeTags(tau) {
       const out = [];
       for (const g of amb) {
-        if (tau < g.s0 || tau >= g.end) continue;
+        if (g.silent || tau < g.s0 || tau >= g.end) continue;
         out.push({ k: g.k, p: g.p, a: env(g.s0 + 0.3, g.s0 + 0.6, tau) * (1 - env(g.end - 0.3, g.end, tau)) });
       }
       return out;
@@ -2091,7 +2382,11 @@
       const vis = env(B.cardA, B.cardA + 0.22, u) * (1 - close);
       const tx = mode === "side" ? -18 * close : 0, ty = mode === "side" ? 0 : -14 * close;
       ce.style.opacity = vis.toFixed(3);
-      ce.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${s.toFixed(4)})`;
+      // (gliding to a new place after a resize, it never leaves the screen: a card that has just become
+      // as wide as a phone's screen only slides up or down)
+      const sd = slideNow || { dx: 0, dy: 0 };
+      const sdx = Math.max(Math.min(sd.dx, W - 8 - bx.left - bx.width), Math.min(0, 8 - bx.left));
+      ce.style.transform = `translate(${(tx + sdx).toFixed(1)}px, ${(ty + sd.dy).toFixed(1)}px) scale(${s.toFixed(4)})`;
       // a rejected order: the card goes cold and grey, the order is struck out, nothing is sent
       const grey = A.rej ? smooth(env(B.grey, B.grey + 0.5, u)) : 0;
       ce.style.background = grey > 0 ? rgb(mixc([255, 247, 241], [234, 232, 241], grey)) : "";
@@ -2205,6 +2500,8 @@
     function replayIntro() {
       // (a held key or a double click that just skipped it does not start it again at once)
       if (!INTRO || still || performance.now() - skippedAt < 700) return;
+      // (a resize during the intro kept the moments its pods had popped in at: work them out afresh)
+      if (introStale) buildIntro(null);
       t = 0;
       if (freezeT != null) freezeT = t;
       userPaused = false;
@@ -2219,7 +2516,8 @@
     const isCtl = (x) => !!(x && x.closest && x.closest("button, a, input, select, textarea, [contenteditable]"));
     const onSkipDown = (ev) => { if (inIntro(t) && !isCtl(ev.target) && (ev.button === 0 || ev.pointerType !== "mouse")) skipIntro(); };
     const onKey = (ev) => {
-      if (!inIntro(t) || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      // (scrolled down to the section, the page keeps its own keys: Space scrolls there)
+      if (!inIntro(t) || !onScreen || ev.altKey || ev.ctrlKey || ev.metaKey) return;
       if (ev.key === "Escape" || ((ev.key === " " || ev.key === "Enter") && !isCtl(ev.target))) { ev.preventDefault(); skipIntro(); }
     };
     if (INTRO) { el.addEventListener("pointerdown", onSkipDown); document.addEventListener("keydown", onKey); }
@@ -2228,11 +2526,15 @@
     document.addEventListener("visibilitychange", onVis);
     const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; sync(); }) : null;
     if (io) io.observe(root);
-    const ro = "ResizeObserver" in window ? new ResizeObserver(() => { if (layout()) { if (still) { stillF = stillDefault(); t = stillTime(stillF); setLabel(); } render(t); } }) : null;
+    const ro = "ResizeObserver" in window ? new ResizeObserver(() => {
+      if (layout(false)) { if (still) { stillF = stillDefault(); t = stillTime(stillF); setLabel(); } render(t); kick(); }
+      // (the field is laid out again once the size has held still for a moment)
+      if (fieldStale) { clearTimeout(settleTimer); settleTimer = setTimeout(settle, SETTLE * 1000); }
+    }) : null;
     if (ro) ro.observe(scene);
     const onMq = () => setStill();
     if (mq) { if (mq.addEventListener) mq.addEventListener("change", onMq); else if (mq.addListener) mq.addListener(onMq); }
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!root.isConnected) return; dirty = true; layout(); if (tipFor) { tipW = tip.offsetWidth; tipH = tip.offsetHeight; } if (!raf) render(t); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!root.isConnected) return; dirty = true; layout(); if (tipFor) { tipW = tip.offsetWidth; tipH = tip.offsetHeight; } if (!raf) render(t); kick(); });
 
     layout();
     setButton();
@@ -2243,6 +2545,11 @@
     // the heading's lines now follow the clock (hidden while the intro plays), so the page can stop hiding them
     unwait();
     if (tipN != null) setTip(pods[tipN % pods.length]);
+    // (?debug: where every pod on screen is drawn right now, for the resize tests)
+    if (DEBUG) {
+      window.__ushkoPods = () => pods.filter((p) => p.on).map((p) => ({ id: p.vid != null ? p.vid : (p.vid = ++vidSeq), ti: p.ti, x: +p.sx.toFixed(2), y: +p.sy.toFixed(2), s: +p.ss.toFixed(2) }));
+      window.__ushkoState = () => ({ W, H, mode, t: +t.toFixed(3), pods: pods.length, morph: morph ? 1 : fading.length || ghosts.length ? 0.5 : 0, stale: fieldStale, labelled: labelled.slice() });
+    }
 
     return {
       pause() { userPaused = true; setButton(); sync(); },
@@ -2251,6 +2558,9 @@
         userPaused = true;
         if (raf) cancelAnimationFrame(raf);
         raf = 0;
+        if (mraf) cancelAnimationFrame(mraf);
+        mraf = 0;
+        clearTimeout(settleTimer);
         if (io) io.disconnect();
         if (ro) ro.disconnect();
         document.removeEventListener("visibilitychange", onVis);
