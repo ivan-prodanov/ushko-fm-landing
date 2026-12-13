@@ -527,7 +527,10 @@
       W = w; H = h; dpr = nd;
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
+      const mode0 = mode;
       mode = W >= 540 ? "side" : "stack";
+      // (crossing 540 px: an open card snaps to its other shape, see renderCard)
+      if (live && mode !== mode0) flipAt = performance.now();
       // (a phone held sideways is laid out wide, but keeps the phone's compact type and controls)
       short = mode === "side" && H < 460;
       root.classList.toggle("is-narrow", mode === "stack" || short);
@@ -621,6 +624,10 @@
         const keep = fresh ? null : was;
         buildField();
         if (keep) keepLabels(keep);
+        // (a label on screen whose thesis the new field has no place for, as on a screen too small for
+        // labels at all, fades out where it is rather than vanishing: see fadeLost)
+        const now = performance.now();
+        [ftag, ...tags].forEach((g) => { g.lost = keep && g.on ? { t0: now, a0: parseFloat(g.el.style.opacity) || 0 } : null; });
         tagMemo.clear();
         buildAmb(keep);
         measureIntro();
@@ -976,9 +983,23 @@
       const was = IC;
       IC = null;
       if (!INTRO) return;
-      const p1 = fires[0].pod, p2 = fires[1].pod;
-      if (!p1 || !p2) return;
+      if (!fires[0].pod || !fires[1].pod) return;
       const side = mode === "side";
+      IC = frameIntro(was, keep, side, side && short);
+      // (a resize that switches the framing while the intro plays, across 540 px or to or from a screen
+      // too short for labels under the pods: the camera moves from the old framing to the new one over a
+      // moment, rather than jumping. The old framing is aimed afresh at the pods as they stretch or glide;
+      // a move under way carries on.)
+      const now = performance.now(), prev = was || keep, live = shown && inIntro(t);
+      const going = [was, keep].find((c) => c && c.mix && now - c.mix.t0 < MIX * 1000);
+      let m = null;
+      if (live && prev && (prev.side !== IC.side || prev.beside !== IC.beside)) m = { fam: { side: prev.side, beside: prev.beside, flip: prev.flip, pod2: prev.pod2, tag2: prev.tag2 }, t0: now };
+      else if (live && going) m = going.mix;
+      if (m) { m.from = frameIntro(m.fam, m.fam, m.fam.side, m.fam.beside); IC.mix = m; }
+    }
+    // the camera for one framing (side: wide screens; beside: wide but short, each label beside its pod)
+    function frameIntro(was, keep, side, beside) {
+      const p1 = fires[0].pod, p2 = fires[1].pod;
       const n0 = (S * FL) / ZT; // how big the two look in the whole field
       // up close: the first pod about half the screen's height (a tall tablet: a third of its width),
       // a third of a phone's width
@@ -993,7 +1014,6 @@
       // there is no height for it). Phones: one above the other.
       // A short screen (a phone held sideways): each label beside its pod, facing out, so the pair
       // needs width, not height.
-      const beside = side && short;
       let Zm = beside ? (W - 40 - 2 * (lw + 12)) / Math.max(1, dx + n0) : side ? (lw + 36) / Math.max(1, dx) : (lh + 56) / Math.max(1, dy - n0);
       let flip = false;
       const stick = !!keep && keep.side === side && keep.beside === beside;
@@ -1027,7 +1047,7 @@
       const Pc = beside ? { x: W / 2 + (r1 ? -1 : 1) * (lw + 12) / 2, y: H * 0.5 } : { x: lerp(W / 2, f1.x, side ? 0.6 : 0.5), y: lerp(H * (side ? 0.45 : 0.42), f1.y, side ? 0.25 : 0.3) };
       // the one field point that is in the same place on screen in both framings
       const X = { x: (Pm.x - Pc.x + k0 * p1.x - km * mx) / (k0 - km), y: (Pm.y - Pc.y + k0 * p1.y - km * my) / (k0 - km) };
-      IC = {
+      return {
         p1, p2, lz0: Math.log(Z0), lzm: Math.log(Zm), cY1, cY2, flip, upper: p2.y < p1.y ? 1 : 0, side, beside, right: r1 ? 0 : 1,
         X, S: { x: Pc.x + k0 * (X.x - p1.x), y: Pc.y + k0 * (X.y - p1.y) },
         // (the moments its second pod and that pod's label come in: kept while the field stretches or glides)
@@ -1035,18 +1055,25 @@
       };
     }
     // where the intro's camera is at a moment (swx, swy: the field's slow sway, which it lands on)
-    function introCam(time, swx, swy) {
+    // (ic: the camera to use, by default the one in use)
+    function introCam(time, swx, swy, ic = IC) {
       const a = inOut(env(IB.out1A, IB.out1B, time)), b = inOut(env(IB.out2A, IB.out2B, time));
       // up close it creeps in a little, so the first frame breathes; on the pair it drifts back a little
-      const lzA = IC.lz0 - 0.035 * (1 - smooth(env(IB.pod1, IB.out1A, time)));
-      const lzB = IC.lzm + 0.07 * (1 - env(IB.out1B, IB.out2A, time));
+      const lzA = ic.lz0 - 0.035 * (1 - smooth(env(IB.pod1, IB.out1A, time)));
+      const lzB = ic.lzm + 0.07 * (1 - env(IB.out1B, IB.out2A, time));
       const lz = lerp(lerp(lzA, lzB, a), 0, b);
       const D = ZT / Math.exp(lz);
       // where the anchor sits in the whole field: the camera slides there as the zoom runs out
-      const nx = W / 2 + ((IC.X.x - swx) * FL) / ZT, ny = H / 2 + ((IC.X.y - swy) * FL) / ZT;
-      const w = clamp(lz / IC.lzm, 0, 1);
-      const px = lerp(nx, IC.S.x, w), py = lerp(ny, IC.S.y, w);
-      return { cx: IC.X.x - ((px - W / 2) * D) / FL, cy: IC.X.y - ((py - H / 2) * D) / FL, cz: ZT - D, w };
+      const nx = W / 2 + ((ic.X.x - swx) * FL) / ZT, ny = H / 2 + ((ic.X.y - swy) * FL) / ZT;
+      const w = clamp(lz / ic.lzm, 0, 1);
+      const px = lerp(nx, ic.S.x, w), py = lerp(ny, ic.S.y, w);
+      const c = { cx: ic.X.x - ((px - W / 2) * D) / FL, cy: ic.X.y - ((py - H / 2) * D) / FL, cz: ZT - D, w };
+      // (moving from another framing after a resize: part way between that camera and this one)
+      const m = ic.mix;
+      const k = m && m.from ? smooth(env(m.t0, m.t0 + MIX * 1000, performance.now())) : 1;
+      if (k >= 1) return c;
+      const o = introCam(time, swx, swy, m.from);
+      return { cx: lerp(o.cx, c.cx, k), cy: lerp(o.cy, c.cy, k), cz: ZT - Math.exp(lerp(Math.log(ZT - o.cz), Math.log(D), k)), w: lerp(o.w, c.w, k) };
     }
 
     // ---- resizing: the field stretches while the window is dragged, then glides into its new layout ----
@@ -1054,7 +1081,11 @@
     const SETTLE = 0.26;   // how long the size must hold still before the field is laid out again (s)
     const GLIDE = 0.85;    // the pods' glide from the stretched field into the new one (s)
     const FADE_IN = 0.6, FADE_OUT = 0.45; // a pod with no partner in the other layout fades in, or out, where it is
+    const MIX = 0.6;       // the intro's camera moving from one framing to the other, when a resize switches it (s)
+    const FLIP_MS = 250;   // an open card coming back in after it snaps to its other shape across 540 px (ms)
     let vidSeq = 0, slideNow = null, morph = null, ghosts = [], fading = [], fieldStale = false, introStale = false, settleTimer = 0, mraf = 0, shown = false, labelled = [];
+    let diveNow = 0, flipAt = -1e9;
+    const mixing = (now) => !!(IC && IC.mix && now - IC.mix.t0 < MIX * 1000);
 
     // the window is being dragged: every pod keeps its place in the field's box, and its depth, and the
     // pods grow or shrink with the box as a field of that many pods at that size would have them
@@ -1078,22 +1109,32 @@
       const intro = inIntro(t) && !!IC, L = tl.L;
       return { pods: pods.slice(), S, time: t, intro, tau: intro ? 0 : (((t - INTRO) % L) + L) % L, IC, amb: amb.slice(), labelled: labelled.slice() };
     }
-    // a pod wearing a label right now keeps its thesis: the new pod nearest to it takes that thesis over
-    // (a sleeping pod's thesis does not show, so which pod holds which one can change unseen)
+    // a pod wearing a label right now keeps its thesis: of the new pods where a label may sit (the
+    // slots: clear of the heading, its count chip and the buttons), the one nearest to it takes that
+    // thesis over, and glides there with its label on (a sleeping pod's thesis does not show, so which
+    // pod holds which one can change unseen). A thesis the smaller field has no pod for takes a slot too,
+    // so its label stays on. With no slot at all (a screen too small for labels), it stays with its own
+    // pod, or, if it has none, its label fades out (fadeLost).
     function keepLabels(was) {
-      const taken = new Set();
+      const taken = new Set(), cue = new Set();
+      // (a slot holding a thesis a headline will point at, a near miss or a new one, keeps it)
+      tl.stops.forEach((s) => { if (s.near != null) cue.add(s.near); if (s.adds) s.adds.forEach((x) => cue.add(x)); });
       for (const ti of was.labelled) {
         const q = was.pods.find((p) => p.ti === ti), own = podOf(ti);
-        if (!q || !own || own.fire) continue;
+        if (!q || (own && own.fire)) continue;
         let best = null, bd = 1e12;
-        for (const p of pods) {
-          if (p.fire || taken.has(p) || (addAt[p.ti] && p !== own)) continue;
-          const d = Math.hypot(p.bx - q.bx, p.by - q.by);
-          if (d < bd) { bd = d; best = p; }
+        // (first among the slots whose thesis no headline points at; failing that, any slot)
+        for (let pass = 0; pass < 2 && !best; pass++) {
+          for (const p of slotPods) {
+            if (p.fire || taken.has(p) || ((addAt[p.ti] || (!pass && cue.has(p.ti))) && p !== own)) continue;
+            const d = Math.hypot(p.bx - q.bx, p.by - q.by);
+            if (d < bd) { bd = d; best = p; }
+          }
         }
+        if (!best) best = own;
         if (!best) continue;
         taken.add(best);
-        if (best !== own) { own.ti = best.ti; best.ti = ti; own.tw = best.tw = null; }
+        if (best !== own) { if (own) { own.ti = best.ti; own.tw = null; } best.ti = ti; best.tw = null; }
       }
       if (taken.size) pickNear();
     }
@@ -1205,7 +1246,13 @@
     // a pod's gentle bob (in a glide, it eases from its old partner's rhythm into its own)
     const bobOf = (p, time) => { const b = Math.sin(time * p.w + p.ph); return p.m ? lerp(Math.sin(time * p.m.w + p.m.ph), b, p.mk) : b; };
     // frames for the glide and the fades when the clock itself is not running (paused, frozen, reduced motion)
-    function kick() { if (!mraf && (morph || fading.length || ghosts.length || fires.some((F) => F.glide))) mraf = requestAnimationFrame(mtick); }
+    // (a card's glide that has run its time is let go here: only the diving fire's glide is read while
+    // drawing, so a finished glide on another fire would otherwise keep asking for frames for ever)
+    function kick() {
+      const now = performance.now();
+      fires.forEach((F) => glideOf(F, now));
+      if (!mraf && (morph || fading.length || ghosts.length || fires.some((F) => F.glide) || mixing(now) || now - flipAt < FLIP_MS || [ftag, ...tags].some((g) => g.lost && now - g.lost.t0 < LOST_MS))) mraf = requestAnimationFrame(mtick);
+    }
     function mtick() {
       mraf = 0;
       if (!root.isConnected) return;
@@ -1216,6 +1263,9 @@
     function settle() {
       settleTimer = 0;
       if (!root.isConnected || !fieldStale) return;
+      // (a dive under way: the camera is so close to the woken pod that the field's glide would sweep
+      // across the whole screen behind its card; the field stays stretched until the camera has stepped back)
+      if (diveNow > 0.01 && !still) { settleTimer = setTimeout(settle, SETTLE * 1000); return; }
       if (layout(true)) {
         if (still) { stillF = stillDefault(); t = stillTime(stillF); setLabel(); }
         render(t);
@@ -1250,6 +1300,7 @@
       const slide = A ? glideOf(A, performance.now()) : null;
       slideNow = slide;
       const e = A && !still ? inOut(env(B.zoomA, B.zoomB, u)) * (1 - inOut(env(B.backA, B.backB, u))) : 0;
+      diveNow = e;
       const atEnd = !intro && stop.kind === "end";
       const reset = env(L - RESET, L - 0.05, tau);
       const sAge = tau - stop.t0;
@@ -2268,9 +2319,10 @@
       tags.forEach((g, i) => {
         const it = on.find((q) => q.k % tags.length === i);
         if (!it || it.a <= 0.01 || !it.p.ss) {
-          if (g.on) { g.on = false; g.el.style.visibility = "hidden"; g.el.style.opacity = "0"; }
+          if (g.on && !fadeLost(g)) { g.on = false; g.el.style.visibility = "hidden"; g.el.style.opacity = "0"; }
           return;
         }
+        g.lost = null;
         if (g.key !== it.k) {
           g.key = it.k;
           g.el.style.maxWidth = tagMax() + "px";
@@ -2284,13 +2336,25 @@
       });
       return out;
     }
+    // a label that lost its pod when the field was laid out again after a resize: it fades out where it
+    // is (false once it has, and it is hidden)
+    const LOST_MS = 300;
+    function fadeLost(g) {
+      const L = g.lost;
+      if (!L) return false;
+      const k = env(L.t0, L.t0 + LOST_MS, performance.now());
+      if (k >= 1) { g.lost = null; return false; }
+      g.el.style.opacity = (L.a0 * (1 - smooth(k))).toFixed(3);
+      return true;
+    }
     // a near miss shows the thesis the headline nearly matched; a new thesis shows itself, whole
     function renderForced(f) {
       const g = ftag;
       if (!f || f.a <= 0.01 || !f.p.ss) {
-        if (g.on) { g.on = false; g.el.style.visibility = "hidden"; g.el.style.opacity = "0"; }
+        if (g.on && !fadeLost(g)) { g.on = false; g.el.style.visibility = "hidden"; g.el.style.opacity = "0"; }
         return null;
       }
+      g.lost = null;
       const key = f.kind + f.p.ti;
       if (g.key !== key) {
         g.key = key;
@@ -2381,7 +2445,10 @@
       const s = (0.86 + 0.14 * open) * (1 - 0.06 * close);
       const vis = env(B.cardA, B.cardA + 0.22, u) * (1 - close);
       const tx = mode === "side" ? -18 * close : 0, ty = mode === "side" ? 0 : -14 * close;
-      ce.style.opacity = vis.toFixed(3);
+      // (the window has just crossed 540 px: the card has snapped to its other shape, from beside its
+      // pod to the width of a phone's screen or back; it comes back in there quickly rather than jumping whole)
+      const fk = env(flipAt, flipAt + FLIP_MS, performance.now());
+      ce.style.opacity = (vis * (fk < 1 ? 0.15 + 0.85 * smooth(fk) : 1)).toFixed(3);
       // (gliding to a new place after a resize, it never leaves the screen: a card that has just become
       // as wide as a phone's screen only slides up or down)
       const sd = slideNow || { dx: 0, dy: 0 };
@@ -2514,13 +2581,35 @@
     // any click or tap on the picture, or Space, Enter or Escape, skips the intro (Space and Enter only
     // when no button or link has the focus: there they keep their own meaning)
     const isCtl = (x) => !!(x && x.closest && x.closest("button, a, input, select, textarea, [contenteditable]"));
-    const onSkipDown = (ev) => { if (inIntro(t) && !isCtl(ev.target) && (ev.button === 0 || ev.pointerType !== "mouse")) skipIntro(); };
+    // A mouse skips it as the button goes down. A finger or a pen skips it as it lifts, and only if it
+    // was a tap: a finger that moved (a swipe to scroll down the page), whose touch the browser took
+    // over for scrolling, or under which the page scrolled, leaves the intro playing.
+    let tap = null;
+    const onSkipDown = (ev) => {
+      tap = null;
+      if (!inIntro(t) || isCtl(ev.target)) return;
+      if (ev.pointerType === "mouse") { if (ev.button === 0) skipIntro(); return; }
+      if (ev.isPrimary) tap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, sy: window.scrollY };
+    };
+    const onSkipMove = (ev) => { if (tap && ev.pointerId === tap.id && Math.hypot(ev.clientX - tap.x, ev.clientY - tap.y) >= 10) tap = null; };
+    const onSkipUp = (ev) => {
+      const k = tap;
+      tap = null;
+      if (k && ev.pointerId === k.id && inIntro(t) && Math.hypot(ev.clientX - k.x, ev.clientY - k.y) < 10 && Math.abs(window.scrollY - k.sy) < 2) skipIntro();
+    };
+    const onSkipCancel = () => { tap = null; };
     const onKey = (ev) => {
       // (scrolled down to the section, the page keeps its own keys: Space scrolls there)
       if (!inIntro(t) || !onScreen || ev.altKey || ev.ctrlKey || ev.metaKey) return;
       if (ev.key === "Escape" || ((ev.key === " " || ev.key === "Enter") && !isCtl(ev.target))) { ev.preventDefault(); skipIntro(); }
     };
-    if (INTRO) { el.addEventListener("pointerdown", onSkipDown); document.addEventListener("keydown", onKey); }
+    if (INTRO) {
+      el.addEventListener("pointerdown", onSkipDown);
+      el.addEventListener("pointermove", onSkipMove);
+      el.addEventListener("pointerup", onSkipUp);
+      el.addEventListener("pointercancel", onSkipCancel);
+      document.addEventListener("keydown", onKey);
+    }
     btn.addEventListener("click", () => { userPaused = !userPaused; setButton(); sync(); });
     const onVis = () => { tabHidden = !!document.hidden; sync(); };
     document.addEventListener("visibilitychange", onVis);
@@ -2548,7 +2637,7 @@
     // (?debug: where every pod on screen is drawn right now, for the resize tests)
     if (DEBUG) {
       window.__ushkoPods = () => pods.filter((p) => p.on).map((p) => ({ id: p.vid != null ? p.vid : (p.vid = ++vidSeq), ti: p.ti, x: +p.sx.toFixed(2), y: +p.sy.toFixed(2), s: +p.ss.toFixed(2) }));
-      window.__ushkoState = () => ({ W, H, mode, t: +t.toFixed(3), pods: pods.length, morph: morph ? 1 : fading.length || ghosts.length ? 0.5 : 0, stale: fieldStale, labelled: labelled.slice() });
+      window.__ushkoState = () => ({ W, H, mode, t: +t.toFixed(3), pods: pods.length, morph: morph ? 1 : fading.length || ghosts.length ? 0.5 : 0, stale: fieldStale, labelled: labelled.slice(), slots: slotPods.length, L: tl.L, count: countTxt.textContent });
     }
 
     return {
@@ -2569,6 +2658,9 @@
         scene.removeEventListener("pointerleave", onLeave);
         scene.removeEventListener("pointerdown", onDown);
         el.removeEventListener("pointerdown", onSkipDown);
+        el.removeEventListener("pointermove", onSkipMove);
+        el.removeEventListener("pointerup", onSkipUp);
+        el.removeEventListener("pointercancel", onSkipCancel);
         document.removeEventListener("keydown", onKey);
         stackKids.forEach((k) => { k.style.opacity = ""; });
         root.remove();
